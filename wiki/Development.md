@@ -9,6 +9,8 @@ python3 -m pip install pre-commit
 pre-commit install
 ```
 
+Start feature branches from `dev`. The `no-commit-to-branch` hook rejects local commits on both `main` and `dev`, including when running all hooks manually on those branches.
+
 The hook checks staged files on each commit. Run `pre-commit run --all-files` to check the entire repository. Some hooks edit files automatically. Review those changes, stage the files again and retry the commit.
 
 The [hook configuration](../.pre-commit-config.yaml) defines the following checks:
