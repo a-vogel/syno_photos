@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "name": "Summer of '69",
+  "photos_target": "Music/Summer of '69",
+  "primary": {
+    "project": "Photography/Summer",
+    "source_folder": "Output",
+    "upload_folder": "Uploads"
+  },
+  "secondary": []
+}

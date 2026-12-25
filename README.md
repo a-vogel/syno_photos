@@ -1,0 +1,28 @@
+# syno_photos
+
+Synchronize files between SMB project folders and physical folders in Synology Photos on DSM. Each album combines one primary source with optional secondary sources. New files added in Photos flow back to the primary project's upload folder.
+
+Source files take precedence over edits in Photos. **Deleting a file from a source or the upload folder can delete its Photos copy.** Review the [synchronization rules](wiki/Synchronization.md) and keep independent backups. The script stages changes and records transaction progress for [recovery](wiki/Recovery.md).
+
+## Requirements
+
+**Tested on Synology DSM 7.4** (7.4.1-90080 Update 2, x86_64) with Python 3.8.15. Compatibility with earlier DSM releases is unverified. See [installation requirements](wiki/Installation.md#requirements) for details.
+
+- Synology DSM with Python 3, root access and `/usr/syno/bin/synoacltool`.
+- One Btrfs volume for source, upload, Photos and runtime directories. Copies use reflinks (`FICLONE`) and initially share data blocks. There is no ordinary copy fallback.
+- Existing project and Photos roots, plus the source folders you want to synchronize.
+
+## Getting started
+
+1. [Install the scripts](wiki/Installation.md) and edit a copy of [syno_photos.json](syno_photos.json) using the [configuration guide](wiki/Configuration.md).
+2. [Preview changes](wiki/Dry-run.md) before running setup, initializing albums or synchronizing.
+3. [Create an album](wiki/Albums.md) interactively or adapt the [single-source](examples/single-source.json) or [multiple-source](examples/multiple-sources.json) example. Initialize each new album once.
+4. [Check and synchronize](wiki/Synchronization.md) manually before enabling [DSM Task Scheduler](wiki/Scheduling.md).
+
+## Documentation and development
+
+The [wiki](wiki/Home.md) includes setup, operations, [exit codes](wiki/Exit-codes.md) and troubleshooting. See the [changelog](CHANGELOG.md) for release history.
+
+GitHub Actions runs the unit tests on pushes and pull requests. The [development guide](wiki/Development.md) covers local tests, pre-commit hooks and DSM integration tests.
+
+[MIT license](LICENSE)

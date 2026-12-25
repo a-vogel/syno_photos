@@ -1,0 +1,18 @@
+# syno_photos guide
+
+1. [Check requirements and copy the scripts](Installation.md).
+2. [Configure paths and permissions](Configuration.md) and save the settings file.
+3. [Preview changes](Dry-run.md), then [run setup](Installation.md#install-the-scripts).
+4. [Create and initialize an album](Albums.md) using *Summer of '69* or the multiple-source example.
+5. [Review the synchronization rules](Synchronization.md) and verify a manual run.
+6. [Schedule regular runs](Scheduling.md) and configure notifications.
+
+## Operations
+
+- [Scheduling and logging](Scheduling.md) — configure DSM notifications and log rotation.
+- [Exit codes](Exit-codes.md) — interpret warnings and failures.
+- [Safety and recovery](Recovery.md) — handle interrupted transactions, rollback and cleanup.
+
+## Contributors
+
+[Development and testing](Development.md) covers pre-commit, GitHub Actions and isolated DSM tests.

@@ -1,0 +1,4 @@
+[SIMILARITIES]
+# Keep short descriptor-relative safety checks local to each recovery boundary.
+# Raise the default threshold so Pylint reports larger duplicated code blocks.
+min-similarity-lines=30

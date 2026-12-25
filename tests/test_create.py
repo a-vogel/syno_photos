@@ -1,0 +1,305 @@
+"""Interactive album creation in isolated directories."""
+
+import json
+import os
+import stat
+import tempfile
+import unittest
+from contextlib import ExitStack
+from pathlib import Path
+from unittest.mock import patch
+
+from _syno_photos import config, create, filesystem, locks, settings, workflows
+from _syno_photos.common import SynoPhotosError
+from _syno_photos.exit_codes import ExitCode
+
+
+class CreateTests(unittest.TestCase):
+    """Use real paths, JSON and locks without DSM tools."""
+
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory())).resolve()
+        paths = settings.Paths(
+            root,
+            root / "projects",
+            root / "photos",
+            root / "albums",
+            root / "manifests",
+            root / "run",
+            root / "log",
+        )
+        self.paths = paths
+        self.album = paths.album_config_dir / "id.json"
+        self.upload = paths.project_root / "one" / "Uploads"
+        self.target = paths.photos_root / "Album"
+        for folder in (
+            paths.photos_root,
+            paths.album_config_dir,
+            paths.manifest_dir,
+            paths.run_dir,
+            self.upload.parent / "src",
+            paths.project_root / "two/src",
+        ):
+            folder.mkdir(mode=0o700, parents=True)
+        stack.enter_context(patch.object(settings, "current", paths))
+        stack.enter_context(patch.object(create, "warn_stale_journal_temps"))
+        stack.enter_context(patch.object(locks, "ROOT_UID", os.geteuid()))
+        stack.enter_context(patch.object(filesystem, "_btrfs_fsid", return_value="fs"))
+        stack.enter_context(patch.object(filesystem, "enforce_inherited_synology_acl"))
+        self.answers = ["Album", "id", "one", "src", "", "two", "src", ""]
+
+    def invoke(self, *extra, preview=False):
+        """Supply answers in prompt order."""
+        with patch("builtins.input", side_effect=self.answers + list(extra)):
+            create.create_album(preview)
+
+    def test_create(self):
+        """Both sources survive serialization and no manifest is created."""
+        self.invoke("yes")
+        self.assertTrue(self.upload.is_dir())
+        self.assertTrue(self.target.is_dir())
+        self.assertEqual(len(config.load_config(self.album)["sources"]), 2)
+        self.assertEqual(stat.S_IMODE(self.album.stat().st_mode), 0o600)
+        self.assertFalse(list(self.paths.manifest_dir.iterdir()))
+        (self.upload.parent / "other").mkdir()
+        self.answers = ["Other", "id", "new", "one", "other", "OtherUploads", ""]
+        self.invoke("yes")
+        self.assertTrue((self.album.parent / "new.json").exists())
+
+    def test_nested_sources(self):
+        """Reject a secondary inside the primary before creating any folders."""
+        (self.upload.parent / "src/sub").mkdir()
+        self.answers[5:7] = ["one", "src/sub"]
+        for preview in (True, False):
+            with self.assertRaisesRegex(SynoPhotosError, "Overlapping") as error:
+                self.invoke("yes", preview=preview)
+            self.assertEqual(error.exception.code, ExitCode.ERROR_DIRECTORY)
+            for path in (self.upload, self.target, self.album):
+                self.assertFalse(path.exists())
+
+    def test_other_album_layout(self):
+        """Include uninitialized albums in create and init, even in preview."""
+        self.invoke("yes")
+        (self.upload.parent / "src/sub").mkdir()
+        self.answers = ["Other", "other", "one", "src/sub", "Incoming", ""]
+        target = self.paths.photos_root / "Other"
+        upload = self.upload.parent / "Incoming"
+        other = self.album.parent / "other.json"
+        for preview in (True, False):
+            with self.assertRaisesRegex(SynoPhotosError, "Overlapping"):
+                self.invoke("yes", preview=preview)
+            for path in (target, upload, other):
+                self.assertFalse(path.exists())
+
+        target.mkdir()
+        upload.mkdir()
+        data = config.read_config_file(self.album)
+        data.update(name="Other", photos_target="Other", secondary=[])
+        data["primary"].update(source_folder="src/sub", upload_folder="Incoming")
+        other.write_text(json.dumps(data), encoding="utf-8")
+        with patch.object(
+            workflows, "load_sync_journal", return_value=None
+        ), patch.object(workflows, "inventory_initial_state") as inventory:
+            for preview in (True, False):
+                with self.assertRaisesRegex(SynoPhotosError, "Overlapping") as error:
+                    workflows.initialize_album("other", dry_run=preview)
+                self.assertEqual(error.exception.code, ExitCode.ERROR_DIRECTORY)
+            inventory.assert_not_called()
+        self.assertFalse(list(self.paths.manifest_dir.iterdir()))
+
+    def test_layout_after_confirmation(self):
+        """Recheck a new conflicting album added while waiting for confirmation."""
+        self.invoke("yes")
+        self.answers = ["Album/Nested", "other", "one", "other", "Incoming", ""]
+        (self.upload.parent / "other").mkdir()
+        hidden = self.album.with_suffix(".pending")
+        self.album.rename(hidden)
+
+        def answer(prompt):
+            if "y/N" in prompt:
+                hidden.rename(self.album)
+                return "yes"
+            return self.answers.pop(0)
+
+        with patch("builtins.input", side_effect=answer):
+            with self.assertRaisesRegex(SynoPhotosError, "Overlapping"):
+                create.create_album(False)
+        self.assertFalse((self.target / "Nested").exists())
+        self.assertFalse((self.upload.parent / "Incoming").exists())
+        self.assertFalse((self.album.parent / "other.json").exists())
+
+    def test_defaults(self):
+        """Keep the original leaf and normalize only the ID."""
+        (self.paths.photos_root / "Music").mkdir()
+        self.answers = ["Music/Summer of '69", "", "one", "src", "", ""]
+        self.invoke("yes")
+        data = config.read_config_file(self.album.parent / "Summerof69.json")
+        self.assertEqual(data["name"], "Summer of '69")
+        self.assertEqual(data["photos_target"], "Music/Summer of '69")
+
+    def test_normalization(self):
+        """Remove punctuation, preserving case, hyphens and underscores."""
+        self.answers = ["Müller & Schmidt-Österreich_ß", "", "one", "src", "", ""]
+        self.invoke("yes")
+        self.assertTrue(
+            (self.album.parent / "MuellerSchmidt-Oesterreich_ss.json").exists()
+        )
+
+    def test_empty_suggestion(self):
+        """Require manual input when the suggested ID would be empty."""
+        self.answers = ["!!!", "", "manual", "one", "src", "", ""]
+        self.invoke("yes")
+        self.assertTrue((self.album.parent / "manual.json").exists())
+
+    def test_preview_cancel(self):
+        """Preview and declining confirmation leave no album or lock file."""
+        self.invoke(preview=True)
+        self.invoke("")
+        for path in (self.album, self.upload, self.target, self.paths.lock_file):
+            self.assertFalse(path.exists())
+
+    def test_absolute_inputs(self):
+        """Retry absolute paths even when they point inside the configured roots."""
+        self.target.mkdir()
+        self.answers = [
+            str(self.target),
+            "Album",
+            "id",
+            str(self.upload.parent),
+            "one",
+            "src",
+            "",
+            str(self.paths.project_root / "two"),
+            "two",
+            "src",
+            "",
+        ]
+        self.invoke("yes")
+        data = config.read_config_file(self.album)
+        self.assertEqual(data["photos_target"], "Album")
+        self.assertEqual(data["primary"]["project"], "one")
+        self.assertEqual(data["secondary"][0]["project"], "two")
+
+    def test_duplicate_target(self):
+        """A different project cannot reuse the same relative Photos target."""
+        self.invoke("y")
+        with patch("builtins.input", side_effect=["Album", KeyboardInterrupt()]) as ask:
+            with self.assertRaisesRegex(SynoPhotosError, "cancelled"):
+                create.create_album(False)
+            self.assertEqual(ask.call_args_list[0], ask.call_args_list[1])
+        uploads = self.paths.project_root / "two/Uploads"
+        self.assertFalse(uploads.exists())
+        uploads.mkdir()
+        data = json.loads(self.album.read_text(encoding="utf-8"))
+        data.update(name="Other", secondary=[])
+        data["primary"]["project"] = "two"
+        (self.album.parent / "other.json").write_text(
+            json.dumps(data), encoding="utf-8"
+        )
+        with patch.object(workflows, "load_sync_journal", return_value=None):
+            for preview in (True, False):
+                with self.assertRaisesRegex(SynoPhotosError, "Duplicate Photos target"):
+                    workflows.initialize_album("other", dry_run=preview)
+
+    def test_validation(self):
+        """Reject absent sources, traversal, reserved paths and duplicate sources."""
+        self.answers = [
+            ".syno_photos_quarantine",
+            "../outside",
+            "Album",
+            "../invalid",
+            "id",
+            "missing",
+            "one",
+            "",
+            "missing",
+            "src",
+            "../outside",
+            "src",
+            "Incoming",
+            "bad",
+            "two",
+            "missing",
+            "src",
+            "one",
+            "src",
+            "other",
+            "",
+        ]
+        (self.upload.parent / "other").mkdir()
+        self.invoke("yes")
+        data = config.read_config_file(self.album)
+        self.assertEqual(data["primary"]["upload_folder"], "Incoming")
+        self.assertEqual(len(data["secondary"]), 2)
+        self.assertFalse(self.upload.exists())
+
+    def test_reuse(self):
+        """Keep pre-existing directories and media untouched."""
+        self.upload.mkdir()
+        self.target.mkdir()
+        media = self.target / "photo.jpg"
+        media.write_bytes(b"existing")
+        self.invoke("yes")
+        self.assertEqual(media.read_bytes(), b"existing")
+
+    def test_symlink(self):
+        """A symbolic link cannot stand in for the upload folder."""
+        self.upload.symlink_to(self.paths.photos_root)
+        self.answers.insert(5, "OtherUploads")
+        self.invoke("y")
+        self.assertTrue((self.upload.parent / "OtherUploads").is_dir())
+        self.assertTrue(self.upload.is_symlink())
+
+    def test_cancel_lock(self):
+        """Allow the user to cancel a busy lock prompt."""
+        with locks.ProcessLock(), self.assertRaisesRegex(SynoPhotosError, "cancelled"):
+            self.invoke(KeyboardInterrupt())
+        self.assertFalse(self.album.exists())
+
+    def test_pending(self):
+        """Leave pending recovery alone."""
+        self.paths.journal_file.touch()
+        with self.assertRaisesRegex(SynoPhotosError, "recovery"):
+            self.invoke("y")
+
+    def test_busy(self):
+        """Retry twice, releasing a real competing lock at the second prompt."""
+        retries = []
+        with ExitStack() as stack:
+            stack.enter_context(locks.ProcessLock())
+
+            def answer(prompt):
+                if "retry" in prompt:
+                    retries.append(prompt)
+                    if len(retries) == 2:
+                        stack.close()
+                    return ""
+                return self.answers.pop(0)
+
+            with patch("builtins.input", side_effect=answer):
+                create.create_album(True)
+        self.assertEqual(len(retries), 2)
+
+    def test_invalid_lock(self):
+        """An unsafe lock must fail without any retry prompt."""
+        self.paths.lock_file.touch(mode=0o600)
+        self.paths.lock_file.chmod(0o644)
+        with self.assertRaisesRegex(SynoPhotosError, "0600"):
+            self.invoke(preview=True)
+
+    def test_changed_plan(self):
+        """Recheck before writing after interactive confirmation."""
+
+        def answer(prompt):
+            if "y/N" in prompt:
+                self.target.mkdir()
+                return "yes"
+            return self.answers.pop(0)
+
+        with patch("builtins.input", side_effect=answer):
+            with self.assertRaisesRegex(SynoPhotosError, "changed"):
+                create.create_album(False)
+        self.assertFalse(self.upload.exists())
+        self.assertFalse(self.album.exists())

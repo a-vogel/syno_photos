@@ -1,0 +1,161 @@
+"""Cli implementation."""
+
+import argparse
+import logging
+import sys
+
+from . import settings
+from .common import (
+    SynoPhotosError,
+    enable_file_logging,
+    is_dry_run,
+    require_root,
+    setup_console_logging,
+)
+from .config import (
+    validate_all_configs,
+)
+from .create import create_album
+from .exit_codes import ExitCode
+from .filesystem import validate_data_volume
+from .journal_store import (
+    warn_stale_journal_temps,
+)
+from .locks import (
+    ProcessLock,
+)
+from .workflows import (
+    initialize_album,
+    synchronize_all,
+)
+
+
+class CommandParser(argparse.ArgumentParser):
+    """Use the documented argument error status for all subcommands."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(ExitCode.ERROR_ARGUMENTS, f"{self.prog}: error: {message}\n")
+
+
+def build_parser():
+    """Build the command-line parser for album management."""
+    parser = CommandParser(description="Synology Photos project management")
+
+    parser.add_argument(
+        "--config",
+        help="Specify the required settings file outside the installed layout.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Perform validation without persistent changes.",
+    )
+
+    sub = parser.add_subparsers(dest="command")
+
+    check_parser = sub.add_parser(
+        "check", help="Validate album configurations and directories."
+    )
+    check_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        dest="dry_run",
+        default=argparse.SUPPRESS,
+        help="Validate without persistent changes.",
+    )
+
+    sync_parser = sub.add_parser("sync", help="Synchronize all configured albums.")
+    sync_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        dest="dry_run",
+        default=argparse.SUPPRESS,
+        help="Show the synchronization plan without making changes.",
+    )
+
+    init_parser = sub.add_parser(
+        "init", help="Initialize an album and create its first manifest."
+    )
+
+    init_parser.add_argument(
+        "--album", required=True, help="Configuration filename without .json."
+    )
+
+    init_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        dest="dry_run",
+        default=argparse.SUPPRESS,
+        help="Show the initialization plan without making changes.",
+    )
+
+    create = sub.add_parser("create", help="Interactively prepare an album.")
+    create.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Preview directories and JSON without writing.",
+    )
+
+    return parser
+
+
+def main():
+    """Run the selected command and translate failures to an exit status."""
+    parser = build_parser()
+    args = parser.parse_args()
+
+    if args.command is None:
+        args.command = "check"
+
+    dry_run = is_dry_run(args)
+
+    status = setup_console_logging()
+    try:
+        require_root()
+        settings.current = settings.load(args.config)
+        settings.validate_directories(settings.current)
+        if not dry_run:
+            enable_file_logging(settings.current.log_file)
+
+        logging.info("syno_photos.py")
+        logging.info("Dry run: %s", dry_run)
+
+        validate_data_volume(
+            settings.current.project_root,
+            settings.current.photos_root,
+            settings.current.run_dir,
+        )
+        if args.command == "create":
+            create_album(dry_run)
+        else:
+            with ProcessLock(dry_run=dry_run):
+                warn_stale_journal_temps()
+
+                if args.command == "check":
+                    validate_all_configs()
+
+                elif args.command == "init":
+                    initialize_album(
+                        args.album,
+                        dry_run=dry_run,
+                    )
+
+                elif args.command == "sync":
+                    synchronize_all(dry_run=dry_run)
+
+        code = status.code
+        status.log_summary()
+    except SynoPhotosError as exc:
+        code = exc.code
+        logging.error("ABORTED: %s", exc)
+    except OSError as exc:
+        code = ExitCode.ERROR_FILESYSTEM
+        logging.error("ABORTED: %s", exc)
+    except Exception:  # pylint: disable=broad-exception-caught
+        code = ExitCode.ERROR_INTERNAL
+        logging.exception("ABORTED: Unexpected internal error")
+
+    logging.info("Exit code: %d (%s)", code, code.name)
+    return code

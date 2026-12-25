@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "Festival",
+  "photos_target": "Festival",
+  "primary": {
+    "project": "Photography/Festival",
+    "source_folder": "Day01/Online",
+    "upload_folder": "Uploads"
+  },
+  "secondary": [
+    {
+      "project": "Photography/Festival",
+      "source_folder": "Day02/Online"
+    },
+    {
+      "project": "Photography/Festival",
+      "source_folder": "Day03/Online"
+    }
+  ]
+}

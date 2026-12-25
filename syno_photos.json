@@ -1,0 +1,9 @@
+{
+  "volume_root": "/volume1",
+  "project_root": "Projects",
+  "photos_root": "photo",
+  "run_dir": "custom/run",
+  "album_config_dir": "/volume1/custom/etc/syno_photos_albums",
+  "manifest_dir": "/volume1/custom/etc/syno_photos_manifests",
+  "log_file": "/volume1/custom/log/synology-photos.log"
+}

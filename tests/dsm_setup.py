@@ -1,0 +1,209 @@
+"""Opt-in DSM smoke test for the installer and CLI using synthetic data only."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from _syno_photos import filesystem, settings
+from _syno_photos import local_quarantine as local
+
+BUILD = Path(__file__).resolve().parents[1]
+VOLUME = Path("/volume1")
+
+
+class NativeSetup(unittest.TestCase):
+    """Run setup in new subdirectories of the dedicated DSM test roots."""
+
+    def setUp(self):
+        roots = [
+            VOLUME / name
+            for name in ("custom/test", "SynoPhotosTestA", "SynoPhotosTestB")
+        ]
+        if os.geteuid() != 0 or BUILD.parent != roots[0]:
+            raise RuntimeError("Run as root from /volume1/custom/test/<test-build>.")
+        if len({root.stat().st_dev for root in roots}) != 3:
+            raise RuntimeError("Expected three different subvolumes.")
+        self.admin, self.photos, self.projects = map(self.fresh, roots)
+        self.config = self.admin / "settings.json"
+        data = {
+            "volume_root": str(VOLUME),
+            "photos_root": str(self.photos.relative_to(VOLUME)),
+            "project_root": str(self.projects.relative_to(VOLUME)),
+            "run_dir": str((self.admin / "run").relative_to(VOLUME)),
+            "manifest_dir": str(self.admin / "manifests"),
+            "album_config_dir": str(self.admin / "albums"),
+            "log_file": str(self.admin / "log" / "test.log"),
+        }
+        self.config.write_text(json.dumps(data), encoding="utf-8")
+        self.config.chmod(0o600)
+        self.paths = settings.load(self.config)
+        self.previous = settings.current
+        self.addCleanup(setattr, settings, "current", self.previous)
+        settings.current = self.paths
+        filesystem.validate_data_volume(self.photos, self.projects, self.admin)
+
+    def fresh(self, root):
+        """Keep cleanup confined to new, uniquely named directories."""
+        if root.resolve(strict=True) != root:
+            raise RuntimeError(f"Unexpected test root: {root}")
+        # pylint: disable-next=consider-using-with
+        temp = tempfile.TemporaryDirectory(prefix="syno-photos-setup-test-", dir=root)
+        self.addCleanup(temp.cleanup)
+        return Path(temp.name)
+
+    def invoke(self, script, *args, answers="", expected=0):
+        """Run the actual entry point with explicit isolated settings."""
+        env = os.environ.copy()
+        env.pop("DRY_RUN", None)
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(BUILD / script),
+                "--config",
+                str(self.config),
+                *args,
+            ],
+            cwd=BUILD,
+            env=env,
+            input=answers,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        print(script, args, result.stdout, result.stderr, flush=True)
+        self.assertEqual(result.returncode, expected, result.stderr)
+        return result.stderr
+
+    def test_shared_logs(self):
+        """Verify Linux mode on DSM without touching the actual shared log path."""
+        directory = self.paths.log_file.parent
+        directory.mkdir()
+        directory.chmod(0o755)
+        other = directory / "other.log"
+        other.write_bytes(b"keep")
+        before = directory.stat()
+        for args in (("--dry-run",), (), ()):
+            self.invoke("setup_syno_photos.py", *args)
+            self.assertEqual(directory.stat().st_ctime_ns, before.st_ctime_ns)
+            self.assertEqual(directory.stat().st_mode & 0o7777, 0o755)
+            self.assertEqual(other.read_bytes(), b"keep")
+            self.assertFalse(self.paths.log_file.exists())
+
+    def test_create(self):
+        """Exercise interactive setup with real DSM ACL inheritance."""
+        self.invoke("setup_syno_photos.py")
+        source = self.projects / "Project" / "Output"
+        source.mkdir(parents=True)
+        (source / "test.jpg").write_bytes(b"synthetic")
+        answers = "Summer of '69\n\nMissing\nProject\nOutput\n\n\n"
+        script = "syno_photos.py"
+        self.invoke(script, "create", "--dry-run", answers=answers)
+        target = self.photos / "Summer of '69"
+        upload = source.parent / "Uploads"
+        config = self.paths.album_config_dir / "Summerof69.json"
+        for path in (target, upload, config):
+            self.assertFalse(path.exists())
+        self.invoke(script, "create", answers=answers + "yes\n")
+        self.assertTrue(upload.is_dir())
+        self.assertTrue(target.is_dir())
+        album = json.loads(config.read_text(encoding="utf-8"))
+        self.assertEqual(album["name"], target.name)
+        self.assertEqual(config.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(list(self.paths.manifest_dir.iterdir()))
+        self.invoke(script, "init", "--album", "Summerof69")
+        manifest = self.paths.manifest_dir / config.name
+        sources = json.loads(manifest.read_text(encoding="utf-8"))["sources"]
+        self.assertEqual(sources["primary"]["project"], str(source.parent))
+        self.assertEqual(sources["primary"]["path"], str(source))
+        self.assertEqual(sources["upload"]["path"], str(upload))
+        self.invoke(script, "check")
+        self.assertEqual((target / "test.jpg").read_bytes(), b"synthetic")
+
+    def test_overlap(self):
+        """Refuse nested sources across albums before any media changes."""
+        self.invoke("setup_syno_photos.py")
+        script = "syno_photos.py"
+        nested = self.projects / "Project/Output/Selected"
+        nested.mkdir(parents=True)
+        (nested / "sample.jpg").write_bytes(b"synthetic")
+        self.invoke(script, "create", answers="First\n\nProject\nOutput\n\n\nyes\n")
+        target = self.photos / "Second"
+        upload = self.projects / "Project/Incoming"
+        album = self.paths.album_config_dir / "Second.json"
+        answers = "Second\n\nProject\nOutput/Selected\nIncoming\n\nyes\n"
+        for flags in (("--dry-run",), ()):
+            error = self.invoke(script, "create", *flags, answers=answers, expected=31)
+            self.assertIn("Overlapping directories", error)
+            for path in (target, upload, album):
+                self.assertFalse(path.exists())
+
+        target.mkdir()
+        upload.mkdir()
+        first = album.with_name("First.json")
+        data = json.loads(first.read_text(encoding="utf-8"))
+        data.update(name="Second", photos_target="Second")
+        data["primary"].update(
+            source_folder="Output/Selected", upload_folder="Incoming"
+        )
+        album.write_text(json.dumps(data), encoding="utf-8")
+        album.chmod(0o600)
+        for flags in (("--dry-run",), ()):
+            error = self.invoke(
+                script, "init", "--album", "Second", *flags, expected=31
+            )
+            self.assertIn("Overlapping directories", error)
+            self.assertFalse((target / "sample.jpg").exists())
+            self.assertFalse(list(self.paths.manifest_dir.iterdir()))
+            self.assertFalse(self.paths.journal_file.exists())
+
+    def test_setup(self):
+        """Dry run, install, repeat, then initialize and synchronize one album."""
+        installer = "setup_syno_photos.py"
+        self.invoke(installer, "--dry-run")
+        self.assertEqual(list(self.admin.iterdir()), [self.config])
+        for root in (self.photos, self.projects):
+            self.assertFalse(list(root.iterdir()))
+        self.invoke(installer)
+        dirs = list(settings.administrative_directories(self.paths))
+        for root in (self.photos, self.projects):
+            self.assertTrue(local.provision(root))
+            dirs.append(root / local.NAME)
+        before = [folder.stat() for folder in dirs]
+        self.invoke(installer)
+        for folder, info in zip(dirs, before):
+            self.assertTrue(os.path.samestat(folder.stat(), info))
+            self.assertEqual(folder.stat().st_ctime_ns, info.st_ctime_ns)
+            self.assertFalse(list(folder.iterdir()))
+        target = self.photos / "Album"
+        source = self.projects / "Project" / "Output"
+        for folder in (target, source, source.parent / "Uploads"):
+            folder.mkdir(parents=True)
+        album = {
+            "version": 1,
+            "name": "Album",
+            "photos_target": "Album",
+            "primary": {
+                "project": "Project",
+                "source_folder": "Output",
+                "upload_folder": "Uploads",
+            },
+        }
+        config = self.paths.album_config_dir / "album.json"
+        config.write_text(json.dumps(album), encoding="utf-8")
+        config.chmod(0o600)
+        (source / "test.jpg").write_bytes(b"synthetic")
+        self.invoke("syno_photos.py", "init", "--album", "album")
+        self.invoke("syno_photos.py", "check")
+        self.invoke("syno_photos.py", "sync")
+        self.assertEqual((target / "test.jpg").read_bytes(), b"synthetic")
+        self.assertFalse(self.paths.journal_file.exists())
+        self.assertTrue(self.paths.log_file.is_file())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -1,0 +1,49 @@
+# Synchronization
+
+After [initialization](Albums.md#initialize-an-album), run `check` (the default command) to validate all configurations and manifests.
+
+```sh
+/bin/python3 /volume1/custom/scripts/sbin/syno_photos.py check
+```
+
+[Preview synchronization](Dry-run.md) and review the plan for every album. A regular run can replace or delete files. To apply the plan, run:
+
+```sh
+/bin/python3 /volume1/custom/scripts/sbin/syno_photos.py sync
+```
+
+Review the [log](Scheduling.md#logs-and-log-rotation) and [exit code](Exit-codes.md) before enabling the [scheduled task](Scheduling.md).
+
+## Synchronization rules
+
+The script uses a manifest to track files and their ownership across primary and optional secondary sources, the Photos target, and the upload folder.
+
+For files already tracked by the manifest, the table assumes the same owner and relative path. An upload is a file tracked in the primary project's upload folder.
+
+| Change since the last run | Result |
+| --- | --- |
+| New or modified file in a primary or secondary source | Copy the source version to Photos |
+| Source file edited or removed only in Photos | Restore the source version in Photos |
+| File removed from its source | Delete the remaining Photos copy |
+| New file in Photos with no matching source or upload | Copy it to Uploads |
+| New file in Uploads with no matching Photos file | Copy it to Photos |
+| Upload edited only in Photos | Update the copy in Uploads |
+| Upload edited only in Uploads | Update the copy in Photos |
+| Upload edited differently on both sides | Replace the upload copy with the Photos version |
+| Upload deleted only in Photos | Restore it from Uploads |
+| Upload deleted from Uploads | Delete the remaining Photos copy |
+
+**Deleting an upload from the project can remove the Photos copy even if it has been edited.** Review planned deletions before running synchronization. A deletion warning does not stop a regular run.
+
+- **Conflicts:** File contents are compared by hash; timestamps do not determine the winner. Different contents at a relative path not yet recorded in the manifest cause the run to abort.
+- **Manual configuration changes:** Changes to sources or album mappings must remain consistent with the existing manifest. The script checks this consistency and aborts on unresolved changes.
+
+## Notes and limitations
+
+- The Photos target, project folder, primary source folder, and upload folder must exist before initialization and synchronization. Configured secondary source folders must also exist.
+- Only `create` prepares missing upload and Photos target folders. Source folders must already exist.
+- The script synchronizes files, not empty directories. Synology metadata such as `@eaDir` is ignored during file discovery.
+- Filenames containing line breaks are not supported.
+- Technical failures or unresolved conflicts result in a non-zero exit status.
+
+[Wiki home](Home.md)
