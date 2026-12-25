@@ -33,7 +33,7 @@ The hooks do not run the [automated tests](#automated-tests). Run those separate
 
 The `tests/` directory contains automated tests for the entire project. Commit tests alongside the code they cover. You can omit this directory when deploying the script to DSM.
 
-GitHub Actions runs the [Tests workflow](../.github/workflows/tests.yml) on every push and whenever a pull request is opened, reopened or updated with new commits. The workflow runs the same command shown below on Ubuntu with Python 3.12. View the results in the repository's **Actions** tab or under **Checks** on the pull request.
+GitHub Actions runs the [Tests workflow](../.github/workflows/tests.yml) on every push and whenever a pull request is opened, reopened or updated with new commits. The `tests` and `pre-commit` jobs run in parallel on Ubuntu with Python 3.12. CI checks all files, skipping only the local branch guard. GitHub rulesets protect the branches. View the results in the repository's **Actions** tab or under **Checks** on the pull request.
 
 Run the unit tests from the repository root before committing changes and before each release:
 
