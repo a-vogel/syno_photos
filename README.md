@@ -23,6 +23,6 @@ Source files take precedence over edits in Photos. **Deleting a file from a sour
 
 The [wiki](wiki/Home.md) includes setup, operations, [exit codes](wiki/Exit-codes.md) and troubleshooting. See the [changelog](CHANGELOG.md) for release history.
 
-GitHub Actions runs the unit tests on pushes and pull requests. The [development guide](wiki/Development.md) covers local tests, pre-commit hooks and DSM integration tests.
+GitHub Actions runs unit tests and pre-commit checks in parallel on pushes and pull requests. The [development guide](wiki/Development.md) covers local tests, pre-commit hooks and DSM integration tests.
 
 [MIT license](LICENSE)
