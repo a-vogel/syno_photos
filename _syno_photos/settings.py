@@ -25,8 +25,8 @@ VOLUME_PATHS = ("project_root", "photos_root", "run_dir")
 
 
 @dataclass(frozen=True)
-class Paths:
-    """Resolved installation paths from the required settings file."""
+class Paths:  # pylint: disable=too-many-instance-attributes
+    """Installation paths and optional task settings from the same JSON file."""
 
     volume_root: Path
     project_root: Path
@@ -35,6 +35,7 @@ class Paths:
     manifest_dir: Path
     run_dir: Path
     log_file: Path
+    scheduler_task: Optional[str] = None
 
     @property
     def lock_file(self):
@@ -60,10 +61,24 @@ def _unique_keys(pairs):
     return result
 
 
+def _scheduler_options(data):
+    task = data.pop("scheduler_task", None)
+    if task is not None and (
+        not isinstance(task, str)
+        or not task
+        or task != task.strip()
+        or not task.isprintable()
+    ):
+        raise ValueError("scheduler_task must be a nonempty task name or null")
+    return {"scheduler_task": task}
+
+
 def _parse_paths(data):
     if not isinstance(data, dict):
         raise ValueError("expected a JSON object")
-    keys = {field.name for field in fields(Paths)}
+    data = data.copy()
+    options = _scheduler_options(data)
+    keys = {field.name for field in fields(Paths)} - options.keys()
     if keys != data.keys():
         raise ValueError(f"missing or unknown keys: {sorted(keys ^ data.keys())}")
     volume = data["volume_root"]
@@ -83,7 +98,7 @@ def _parse_paths(data):
         elif path.anchor != "/":
             raise ValueError(f"{key} must be absolute")
         values[key] = path
-    return Paths(**values)
+    return Paths(**values, **options)
 
 
 def load(filename=None):
