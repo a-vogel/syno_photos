@@ -5,7 +5,7 @@ Use `--dry-run` to inspect one step at a time. Review the paths, conflicts, copi
 | Stage | What to check |
 | --- | --- |
 | [Setup](Installation.md) | Administrative paths and both quarantine directories |
-| [Create](Albums.md) | Proposed folders and JSON before saving |
+| [Create](Albums.md) | Proposed folders and JSON only. The media preview runs after you confirm creation in a real run |
 | Initialize | Initial copy plan for a new album without a manifest |
 | [Check](Synchronization.md) | Configuration and manifest consistency for initialized albums |
 | Sync | Changes across all initialized albums |

@@ -48,7 +48,7 @@ Edit the copy on the NAS to match your shares. The template uses `Projects` as t
 
 Keep the settings file outside the album configuration directory. Set its owner to `root:root` and its mode to `0600`. Use a regular file in a trusted directory. The script checks the file owner and mode and rejects symbolic links to the file.
 
-All seven keys are required. Paths must not contain `..` components.
+The seven path keys below are required. Paths must not contain `..` components.
 
 | Key | Path type | Purpose |
 | --- | --- | --- |
@@ -73,5 +73,16 @@ To select another location, pass `--config` before the command in every invocati
 Missing, unreadable or invalid settings stop the command with exit code 22 before the application log opens. There are no built-in data paths. Check standard error for details.
 
 Manifests record absolute source paths. Changing `volume_root` does not move files or update manifests. A mismatch stops validation.
+
+
+## Optional scheduler settings
+
+Leave `scheduler_task` at `null` or omit it to manage the schedule yourself. Once the [DSM task](Scheduling.md) exists, set this key to its exact, unique name to enable automatic management. Use a nonempty string without leading or trailing whitespace or control characters.
+
+For example, if the task is named `syno_photos`, set `"scheduler_task": "syno_photos"` in the settings file.
+
+Verify that the task runs the correct sync command before granting permission. The program identifies the task by name and DSM metadata without interpreting the script body.
+
+See [scheduler management and limitations](Scheduling.md#optional-scheduler-management) before enabling writes.
 
 [Wiki home](Home.md)

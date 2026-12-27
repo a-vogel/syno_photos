@@ -58,6 +58,8 @@ Run the unit tests from the repository root before committing changes and before
 python3 -B -m unittest discover -s tests -v
 ```
 
+[Scheduler tests](../tests/test_scheduler.py) simulate DSM command responses. The standard test suites never change real scheduler tasks. Test scheduler writes separately with a dedicated harmless task.
+
 The suite uses the Python standard library and `/bin/sh`. It runs without root privileges or a Synology NAS. [tests/test_cli.py](../tests/test_cli.py) checks exit codes, log formatting, output streams and shell redirection using temporary directories and simulated failures. It does not verify DSM email delivery. [tests/test_settings.py](../tests/test_settings.py) checks the template, both album examples, alternate paths and file validation. [tests/test_locks.py](../tests/test_locks.py) exercises real filesystem locks in temporary directories. [tests/test_rollback.py](../tests/test_rollback.py) checks manifest restoration and interrupted rollbacks with disposable files and journals.
 
 For new features, add tests for expected behavior and failure cases. For bug fixes, add a regression test that reproduces the bug. Group related tests in files named `tests/test_*.py` (for example, `tests/test_planning.py`) and name test methods `test_*` so the command above discovers them automatically. Keep the default suite independent of live albums and NAS data.
@@ -89,6 +91,6 @@ Use an isolated build directly under `/volume1/custom/test/` and dedicated test 
 /bin/python3 -B -m tests.dsm_transactions
 ```
 
-The suites exercise repeated setup, rejection of overlapping directories before creation and initialization, initialization, validation, synchronization, reflinks, quarantine, rollback and cleanup. SMB access and Photos visibility require separate checks.
+The suites exercise repeated setup, interactive and deferred initialization, empty albums, changed plans, initial conflicts, rejection of overlapping directories before creation and initialization, initialization, validation, synchronization, reflinks, quarantine, rollback and cleanup. SMB access and Photos visibility require separate checks.
 
 [Wiki home](Home.md)

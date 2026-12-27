@@ -8,7 +8,7 @@ The setup script and the main commands share these exit codes. Warnings allow pr
 | ---: | --- |
 | 0 | Success |
 | 10–19 | Warnings |
-| 20–29 | Command-line, permission, configuration and locking errors |
+| 20–29 | Command-line, permission, configuration, locking and scheduler errors |
 | 30–39 | Filesystem, data integrity and synchronization planning errors |
 | 40–49 | Journal, transaction, recovery and cleanup errors |
 | 90–99 | Other application errors and unexpected internal exceptions |
@@ -33,6 +33,7 @@ Only the codes listed below are currently assigned.
 | 22 | Installation settings or album configuration discovery or validation failed |
 | 23 | Requested album missing or ambiguous |
 | 24 | Could not acquire the process lock |
+| 25 | Configured scheduler task unavailable, running, still enabled or state change unverified. Check the task in DSM. |
 | 30 | Other filesystem or I/O failure |
 | 31 | Directory or path validation failed |
 | 32 | Manifest validation, loading or saving failed |
