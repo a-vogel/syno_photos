@@ -1,5 +1,7 @@
-"""Read DSM scheduler state."""
+"""Read DSM scheduler state and verify explicitly requested changes."""
 
+import json
+import logging
 import os
 import re
 import subprocess
@@ -89,6 +91,57 @@ def _read(name, deadline=None, task_id=None):
     return Task(name, int(item["ID"]), item["State"] == "enabled")
 
 
+def _webapi(method, version, *args, deadline=None):
+    output = _run(
+        [
+            WEBAPI,
+            "--exec-fastwebapi",
+            "api=SYNO.Core.TaskScheduler",
+            f"method={method}",
+            f"version={version}",
+            *args,
+        ],
+        deadline,
+    )
+    try:
+        response = json.loads(output)
+    except ValueError as exc:
+        raise SchedulerError("Invalid scheduler JSON response.") from exc
+    if not isinstance(response, dict) or response.get("success") is not True:
+        raise SchedulerError("DSM scheduler API request failed.")
+    return response.get("data")
+
+
+def _api_state(task, deadline=None):
+    data = _webapi("list", 3, "offset=0", "limit=1000", deadline=deadline)
+    items = data.get("tasks") if isinstance(data, dict) else None
+    if not isinstance(items, list) or not all(isinstance(t, dict) for t in items):
+        raise SchedulerError("Invalid scheduler list.")
+    if data.get("total", len(items)) != len(items):
+        raise SchedulerError("Incomplete scheduler API list.")
+    matches = [
+        t for t in items if t.get("name") == task.name or t.get("id") == task.task_id
+    ]
+    if len(matches) != 1:
+        raise SchedulerError("Missing or ambiguous scheduler API entry.")
+    entry = matches[0]
+    if (
+        not isinstance(entry.get("id"), int)
+        or isinstance(entry["id"], bool)
+        or entry["id"] != task.task_id
+        or entry.get("name") != task.name
+    ):
+        raise SchedulerError("Unexpected scheduler API identity.")
+    if (
+        entry.get("owner") != "root"
+        or entry.get("real_owner") != "root"
+        or entry.get("type") != "script"
+        or not isinstance(entry.get("enable"), bool)
+    ):
+        raise SchedulerError("Unexpected scheduler API identity or state.")
+    return entry["enable"]
+
+
 def get_task(name):
     """Require an idle task. An empty running list alone never proves identity."""
     task = _read(name)
@@ -102,3 +155,45 @@ def get_task(name):
         if item["ID"] == str(task.task_id) or item["Name"] == name:
             raise SchedulerError("Scheduled task is running. Retry after it finishes.")
     return task
+
+
+def _verify(task, enabled):
+    deadline = time.monotonic() + TIMEOUT
+    while True:
+        current = _read(task.name, deadline, task.task_id)
+        if current.task_id != task.task_id:
+            raise SchedulerError("Task identity changed during verification.")
+        state = _api_state(current, deadline)
+        if current.enabled == state == enabled:
+            return current
+        if time.monotonic() >= deadline:
+            raise SchedulerError("Scheduler state change not confirmed.")
+        time.sleep(0.2)
+
+
+def change(task, enabled):
+    """Write once. Even after an API error, check the actual state without retrying."""
+    if (
+        task.enabled == enabled
+        or get_task(task.name) != task
+        or _api_state(task) != task.enabled
+    ):
+        raise SchedulerError("Scheduler state changed. Check DSM before continuing.")
+    payload = [{"id": task.task_id, "real_owner": "root", "enable": enabled}]
+    try:
+        _webapi("set_enable", 2, "runner=SYSTEM_ADMIN", "status=" + json.dumps(payload))
+    except SchedulerError as exc:
+        try:
+            _verify(task, enabled)
+        except SchedulerError as error:
+            raise SchedulerError(
+                "Scheduler update uncertain. Check the task in DSM."
+            ) from error
+        raise SchedulerError(
+            f"API error despite observed enable={enabled}. Check the task in DSM."
+        ) from exc
+    current = _verify(task, enabled)
+    logging.info(
+        "Scheduled task '%s' %s.", task.name, "enabled" if enabled else "disabled"
+    )
+    return current
