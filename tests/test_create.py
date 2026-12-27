@@ -6,10 +6,20 @@ import stat
 import tempfile
 import unittest
 from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
-from _syno_photos import config, create, filesystem, locks, settings, workflows
+from _syno_photos import (
+    cli,
+    config,
+    create,
+    filesystem,
+    locks,
+    scheduler,
+    settings,
+    workflows,
+)
 from _syno_photos.common import SynoPhotosError
 from _syno_photos.exit_codes import ExitCode
 
@@ -446,3 +456,219 @@ class CreateTests(AlbumFixture):
                 create.create_album(False)
         self.assertFalse(self.upload.exists())
         self.assertFalse(self.album.exists())
+
+
+class SchedulerIntegrationTests(AlbumFixture):
+    """Use the interactive workflow with an in-memory scheduler."""
+
+    active = scheduler.Task("Example", 42, True)
+    idle = replace(active, enabled=False)
+
+    def setUp(self):
+        super().setUp()
+        settings.current = replace(self.paths, scheduler_task="Example")
+        self.task = self.active
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.query = stack.enter_context(
+            patch.object(scheduler, "get_task", side_effect=lambda name: self.task)
+        )
+        self.change = stack.enter_context(
+            patch.object(scheduler, "change", side_effect=self.switch)
+        )
+        self.tty = stack.enter_context(patch("sys.stdin.isatty", return_value=True))
+        self.execute = stack.enter_context(
+            patch.object(workflows, "execute_initial_plan")
+        )
+        self.validate = stack.enter_context(
+            patch(
+                "_syno_photos.scheduler_guard.validate_all_configs",
+                return_value=[{"config_path": self.album}],
+            )
+        )
+
+    def switch(self, task, enabled):
+        """Refuse stale identity like DSM preflight."""
+        self.assertEqual(self.task, task)
+        self.task = replace(task, enabled=enabled)
+        return self.task
+
+    def test_auto(self):
+        """Pause once across both prompts and resume after manifest validation."""
+        self.invoke("yes", "")
+        self.assertEqual(
+            self.change.call_args_list,
+            [call(self.active, False), call(self.idle, True)],
+        )
+        self.validate.assert_called_once()
+        self.assertFalse(self.execute.call_args.kwargs["dry_run"])
+
+    def test_combined_prompt(self):
+        """Both confirmations run unlocked and Enter accepts the second one."""
+        prompts = []
+
+        def answer(prompt):
+            if self.answers:
+                return self.answers.pop(0)
+            with locks.ProcessLock():
+                prompts.append(prompt)
+                if len(prompts) == 1:
+                    self.assertEqual(self.task, self.active)
+                    self.assertIn("Example", prompt)
+                    self.assertIn("disable", prompt)
+                    self.assertIn("[y/N]", prompt)
+                    return "yes"
+                self.assertEqual(self.task, self.idle)
+                self.assertIn("[Y/n]", prompt)
+                return ""
+
+        with patch("builtins.input", side_effect=answer):
+            create.create_album(False)
+        self.assertEqual(len(prompts), 2)
+        self.assertEqual(self.task, self.active)
+        self.assertFalse(self.execute.call_args.kwargs["dry_run"])
+
+    def test_newly_enabled(self):
+        """No consent to pause a task shown as disabled."""
+        self.query.side_effect = [self.idle, self.active]
+        with self.assertRaises(scheduler.SchedulerError):
+            self.invoke("yes")
+        self.change.assert_not_called()
+        self.assertFalse(self.album.exists())
+
+    def test_standalone_default(self):
+        """Standalone init still requires an explicit yes before pausing."""
+        with patch.object(cli, "initialize_album") as initialize, patch(
+            "builtins.input", return_value=""
+        ) as ask:
+            cli.initialize_interactively("id")
+        self.assertIn("[y/N]", ask.call_args.args[0])
+        self.change.assert_not_called()
+        initialize.assert_not_called()
+
+    def test_non_interactive_create(self):
+        """Piped answers cannot authorize a scheduler change."""
+        self.tty.return_value = False
+        with self.assertRaises(scheduler.SchedulerError):
+            self.invoke("yes", "")
+        self.change.assert_not_called()
+        self.assertFalse(self.album.exists())
+
+    def test_pre_disabled(self):
+        """No automatic restoration of a pre-existing pause."""
+        self.task = self.idle
+        self.invoke("yes", "yes")
+        self.change.assert_not_called()
+        self.assertFalse(self.execute.call_args.kwargs["dry_run"])
+
+    def test_declined(self):
+        """Declining management leaves no folder or configuration."""
+        self.invoke("")
+        self.assertFalse(self.album.exists())
+        self.assertFalse(self.target.exists())
+        self.change.assert_not_called()
+
+    def test_defer(self):
+        """Leave the task disabled when an album still needs its manifest."""
+        self.invoke("yes", "no")
+        self.change.assert_called_once_with(self.active, False)
+        self.assertTrue(self.album.exists())
+
+    def test_early_failure(self):
+        """Restore the task when creation fails before publication."""
+        with patch.object(create, "_mkdir", side_effect=OSError()), self.assertRaises(
+            SynoPhotosError
+        ):
+            self.invoke("yes", "yes")
+        self.assertFalse(self.album.exists())
+        self.assertEqual(self.task, self.active)
+        self.assertEqual(self.change.call_count, 2)
+
+    def test_changed_task(self):
+        """Do not write after a task replacement during confirmation."""
+        self.query.side_effect = [self.active, replace(self.active, task_id=99)]
+        with self.assertRaises(scheduler.SchedulerError):
+            self.invoke("yes", "yes")
+        self.change.assert_not_called()
+        self.assertFalse(self.album.exists())
+
+    def test_external_activation(self):
+        """Stop when an administrator reactivates during the preview."""
+        self.query.side_effect = [self.active, self.active, self.active]
+        with self.assertRaises(scheduler.SchedulerError):
+            self.invoke("yes", "")
+        self.change.assert_called_once_with(self.active, False)
+        self.assertEqual(self.execute.call_count, 1)
+
+    def test_non_interactive(self):
+        """Refuse to change an enabled task without a terminal."""
+        self.tty.return_value = False
+        with self.assertRaises(scheduler.SchedulerError):
+            cli.initialize_interactively("id")
+        self.change.assert_not_called()
+
+    def test_no_manifest(self):
+        """A recovery-only return is insufficient to re-enable synchronization."""
+        self.validate.return_value = []
+        with patch.object(cli, "initialize_album"), patch.object(
+            cli, "warn_stale_journal_temps"
+        ), patch("builtins.input", return_value="yes"), self.assertRaises(
+            scheduler.SchedulerError
+        ):
+            cli.initialize_interactively("id")
+        self.change.assert_called_once_with(self.active, False)
+
+    def test_preview(self):
+        """No task query during a create preview."""
+        self.invoke(preview=True)
+        self.query.assert_not_called()
+        self.change.assert_not_called()
+
+    def test_standalone(self):
+        """A successful standalone init restores its own pause."""
+        with patch.object(cli, "initialize_album") as initialize, patch.object(
+            cli, "warn_stale_journal_temps"
+        ), patch("builtins.input", return_value="yes"):
+            cli.initialize_interactively("id")
+        initialize.assert_called_once_with("id")
+        self.assertEqual(self.task, self.active)
+        self.assertEqual(self.change.call_count, 2)
+
+    def test_pending_journal(self):
+        """Leave the task paused if a completed run still has a journal."""
+
+        def interrupted(_identifier):
+            self.paths.journal_file.touch()
+
+        with patch.object(
+            cli, "initialize_album", side_effect=interrupted
+        ), patch.object(cli, "warn_stale_journal_temps"), patch(
+            "builtins.input", return_value="yes"
+        ), self.assertRaises(
+            scheduler.SchedulerError
+        ):
+            cli.initialize_interactively("id")
+        self.change.assert_called_once_with(self.active, False)
+
+    def test_initial_conflict(self):
+        """Preserve the conflict code and our pause after publication."""
+        self.execute.side_effect = SynoPhotosError("Conflict", ExitCode.ERROR_CONFLICT)
+        with self.assertRaises(SynoPhotosError) as error:
+            self.invoke("yes", "yes")
+        self.assertEqual(error.exception.code, ExitCode.ERROR_CONFLICT)
+        self.assertTrue(self.album.is_file())
+        self.change.assert_called_once_with(self.active, False)
+
+    def test_restore_failure(self):
+        """Surface a failed reactivation without retrying."""
+
+        def change(task, enabled):
+            if enabled:
+                raise scheduler.SchedulerError("Not confirmed")
+            return self.switch(task, enabled)
+
+        self.change.side_effect = change
+        with self.assertRaises(scheduler.SchedulerError) as error:
+            self.invoke("yes", "")
+        self.assertEqual(error.exception.code, ExitCode.ERROR_SCHEDULER)
+        self.assertEqual(self.change.call_count, 2)

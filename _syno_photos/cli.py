@@ -24,6 +24,7 @@ from .journal_store import (
 from .locks import (
     ProcessLock,
 )
+from .scheduler_guard import SchedulerGuard
 from .workflows import (
     initialize_album,
     synchronize_all,
@@ -103,6 +104,19 @@ def build_parser():
     return parser
 
 
+def initialize_interactively(identifier):
+    """Protect standalone initialization and recovery with the scheduler guard."""
+    guard = SchedulerGuard()
+    try:
+        with guard.locked(ProcessLock) as proceed:
+            if proceed:
+                warn_stale_journal_temps()
+                initialize_album(identifier)
+                guard.finish(identifier)
+    finally:
+        guard.report()
+
+
 def main():
     """Run the selected command and translate failures to an exit status."""
     parser = build_parser()
@@ -131,6 +145,8 @@ def main():
         )
         if args.command == "create":
             create_album(dry_run, args.config)
+        elif args.command == "init" and not dry_run:
+            initialize_interactively(args.album)
         else:
             with ProcessLock(dry_run=dry_run):
                 warn_stale_journal_temps()

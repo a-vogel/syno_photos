@@ -172,6 +172,22 @@ cli.validate_all_configs = check
         self.assertEqual(result.returncode, 44)
         self.assertIn("rollback is incomplete", result.stderr)
 
+    def test_scheduler_guard(self):
+        """Only a live init needs the DSM scheduler in this CLI fixture."""
+        paths = json.loads(self.settings.read_text())
+        paths.update(scheduler_task="Example")
+        self.settings.write_text(json.dumps(paths))
+        script = """
+from _syno_photos import scheduler
+sys.stdin = open(os.devnull, encoding="utf-8")
+scheduler.get_task = lambda name: scheduler.Task(name, 42, True)
+"""
+        result = self.invoke(script, "init", "--album", "test")
+        self.assertEqual(result.returncode, 25)
+        self.assertIn("non-interactively", result.stderr)
+        result = self.invoke(script, "init", "--album", "test", "--dry-run")
+        self.assertEqual(result.returncode, 23)
+
     def test_scheduler_sync(self):
         """Check the sync command through the scheduler shell."""
         result = self.invoke(
