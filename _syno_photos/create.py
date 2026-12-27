@@ -1,8 +1,9 @@
-"""Interactive album preparation, separate from media initialization."""
+"""Interactive album creation and optional initialization."""
 
 import json
 import logging
 import os
+import shlex
 import stat
 import sys
 import tempfile
@@ -16,6 +17,8 @@ from .common import VERSION, SynoPhotosError, failure_code
 from .exit_codes import ExitCode
 from .journal_store import warn_stale_journal_temps
 from .locks import LockBusy, ProcessLock
+from .scheduler_guard import SchedulerGuard
+from .workflows import review_initialization
 
 
 def _ask(label, default=""):
@@ -245,32 +248,83 @@ def _publish(path, content):
 
 
 @failure_code(ExitCode.ERROR_CONFIG)
-def create_album(dry_run):
+def create_album(dry_run, config_file=None):
     """Keep the CLI unlocked during user input and verify the plan again on apply."""
     identifier, data = _collect()
     path = settings.current.album_config_dir / (identifier + ".json")
     content = json.dumps(data, ensure_ascii=False, indent=2)
+    guard = SchedulerGuard()
     with _exclusive(True):
         warn_stale_journal_temps()
         plan = _plan(path, data)
+        prompt = None if dry_run else guard.creation_prompt()
     for folder, exists in plan.items():
         logging.info("%s directory: %s", "Reuse" if exists else "Create", folder)
     logging.info("New configuration %s\n%s", path, content)
-    if dry_run:
+    if prompt is None:
         return
-    if _ask("Create this configuration and missing folders? [y/N] ").lower() not in (
-        "y",
-        "yes",
-    ):
+    if _ask(prompt).lower() not in ("y", "yes"):
         logging.info("Cancelled. No album changes made.")
         return
-    with _exclusive(False):
+    try:
+        with guard.locked(lambda: _exclusive(False)) as proceed:
+            if not proceed:
+                return
+            _save_album(path, data, plan, content, guard)
+            logging.info("Album configuration saved: %s", path)
+            preview = review_initialization(identifier)
+        _confirm_initialization(identifier, preview, config_file, guard)
+    finally:
+        guard.report()
+
+
+def _save_album(path, data, plan, content, guard):
+    try:
         if plan != _plan(path, data):
             raise SynoPhotosError("Folders changed. Review the plan again.")
         for folder, exists in plan.items():
             if not exists:
                 _mkdir(folder)
         _publish(path, content)
-    logging.info(
-        "Review Photos permissions, then run init --album %s --dry-run.", identifier
-    )
+    except (OSError, SynoPhotosError, KeyboardInterrupt):
+        if not os.path.lexists(path) and not os.path.lexists(
+            settings.current.journal_file
+        ):
+            guard.restore()
+        raise
+
+
+def _confirm_initialization(identifier, preview, config_file, guard):
+    while preview is not None:
+        logging.info("Review folder permissions in Synology Photos before proceeding.")
+        try:
+            if _ask("Initialize this album now? [Y/n] ", "yes").lower() not in (
+                "y",
+                "yes",
+            ):
+                command = [sys.executable, sys.argv[0]]
+                if config_file:
+                    command.extend(["--config", config_file])
+                command.extend(["init", "--album", identifier])
+                logging.info(
+                    "Initialization deferred. Configuration saved. "
+                    "Keep scheduled sync paused until initialization completes.\n"
+                    "%s --dry-run\n%s",
+                    shlex.join(command),
+                    shlex.join(command),
+                )
+                return
+            with guard.locked(lambda: _exclusive(False)) as proceed:
+                if not proceed:
+                    return
+                preview = review_initialization(identifier, approved=preview)
+                if preview is None:
+                    guard.finish(identifier)
+        except SynoPhotosError as exc:
+            if exc.code == ExitCode.ERROR_ARGUMENTS:
+                raise SynoPhotosError(
+                    f"Initialization cancelled. Configuration saved for {identifier}. "
+                    "Keep scheduled sync paused until initialization completes.",
+                    exc.code,
+                ) from exc
+            raise

@@ -2,7 +2,7 @@
 
 ## Prepare an album interactively
 
-Run the following command as root in a terminal. Pause scheduled synchronization until initialization is complete because `check` and `sync` require a manifest for every configuration.
+Run the following command as root in a terminal. Pause scheduled synchronization manually or use [optional scheduler management](Scheduling.md#optional-scheduler-management) until initialization is complete because `check` and `sync` require a manifest for every configuration.
 
 ```sh
 /bin/python3 -B /volume1/custom/scripts/sbin/syno_photos.py create
@@ -12,15 +12,18 @@ Run the following command as root in a terminal. Pause scheduled synchronization
 2. Press Enter to accept the suggested configuration ID (`Summerof69` in this example) or enter another ID without `.json`. Suggestions preserve case, letters, digits, hyphens and underscores. They expand German umlauts and ß and omit spaces and other punctuation. Enter an ID manually if the suggestion is empty or already taken.
 3. Enter the primary project relative to `project_root` and an existing source folder relative to that project. Both inputs are required. Accept `Uploads` or name another direct child of the primary project.
 4. Enter each optional secondary project and its existing source folder. Press Enter at the secondary project prompt to finish.
-5. Review the paths and JSON. Confirm with `yes` or press Enter to cancel. The [dry-run option](Dry-run.md) stops after the preview.
+5. Review the paths and JSON. If the configured task is enabled, `yes` authorizes both the temporary pause and album creation. Press Enter at `[y/N]` to cancel without changes. The [dry-run option](Dry-run.md) stops after this preview.
+6. After saving the configuration, `create` automatically previews initialization. Review the paths, planned copies in **both directions**, identical files and proposed manifest size. Files found only in Photos go to the primary project's upload folder. This preview leaves media and manifests untouched.
+7. Verify the physical folder and sharing permissions in Synology Photos. The command does not create a virtual album or grant access. At `Initialize this album now? [Y/n]`, **press Enter to copy media and create the first manifest**, or type `n` to defer. Even an empty album needs its first manifest.
+8. After successful initialization, [check the installation](Synchronization.md) and verify the scheduler state in DSM.
 
 Invalid entries prompt again for the same field. The program rechecks the complete plan under the process lock before writing.
 
-If another process holds the lock, press Enter to retry or Ctrl+C to cancel. The program releases the lock during confirmation and checks the plan again before writing. Other commands still return 24 on lock contention.
+If another process holds the lock, press Enter to retry or Ctrl+C to cancel. The program releases the lock during confirmation and checks the plan again before writing. If the album configuration, inventories or copy plan change, review the new preview and confirm again. A conflict stops initialization. Other commands still return 24 on lock contention.
 
 `create` reuses existing directories and applies DSM ACL inheritance to newly created folders. It publishes the configuration with mode `0600` without overwriting existing files. If `create` fails midway, inspect any newly created folders before retrying. They are left in place to protect user data.
 
-Verify the physical folder and sharing permissions in Synology Photos. The command does not create a virtual album or grant access. [Initialize the album](#initialize-an-album) separately to copy media and create the first manifest.
+**If you defer, cancel at the second prompt or encounter a preview error**, the configuration and folders remain in place. Keep scheduled sync paused. Resolve any conflicts, then [initialize the saved album](#initialize-an-album) with `init`. Running `create` again with the same ID will fail. If execution was interrupted after confirmation, follow [recovery instructions](Recovery.md).
 
 For the [single-source example](../examples/single-source.json), use these answers with the template settings.
 
@@ -67,6 +70,8 @@ Photography/Festival/             photo/Festival/
 If both `Day01/Online` and `Day02/Online` contain `IMG_0001.jpg`, both claim the same destination. The inventory rejects this collision even if the contents match. Rename one file or use distinct subfolders inside the source folders before initialization.
 
 ## Initialize an album
+
+The same scheduler checks apply to a live standalone `init`. Use this command for manually configured albums or deferred initialization. Skip it if `create` already initialized the album.
 
 Each album name and resolved Photos target must be unique across configurations, including those for different projects. `create`, a new `init`, `check` and a new `sync` enforce this rule, including in dry-run mode.
 

@@ -424,8 +424,7 @@ def _handle_existing_init_journal(config, identifier, journal, dry_run):
     return _resume_interrupted_initialization(config, identifier, journal, dry_run)
 
 
-def initialize_album(identifier, dry_run=False):
-    """Initialize an album identified by its configuration filename stem."""
+def _prepare_initial(identifier, dry_run, interactive=False):
     paths = discover_configs()
     matching_configs = [path for path in paths if path.stem == identifier]
     if not matching_configs:
@@ -438,9 +437,13 @@ def initialize_album(identifier, dry_run=False):
         )
 
     config = load_config(matching_configs[0])
-    existing_journal = load_sync_journal()
-    if _handle_existing_init_journal(config, identifier, existing_journal, dry_run):
-        return
+    journal = load_sync_journal()
+    if interactive and journal is not None:
+        raise SynoPhotosError(
+            "Finish pending recovery before initialization.", ExitCode.ERROR_JOURNAL
+        )
+    if _handle_existing_init_journal(config, identifier, journal, dry_run):
+        return None
 
     validate_new_album(
         config,
@@ -474,28 +477,54 @@ def initialize_album(identifier, dry_run=False):
         photos_inventory,
     )
 
-    logging.info(
-        "Initial inventory: %d files.",
-        len(manifest["files"]),
-    )
-
-    logging.info(
-        "Files to copy to Photos: %d",
-        len(plan["copy_to_photos"]),
-    )
-
-    logging.info(
-        "Files to copy to Uploads: %d",
-        len(plan["copy_to_uploads"]),
-    )
-
-    execute_initial_plan(
+    return (
         config,
         plan,
         manifest,
-        dry_run=dry_run,
-        inventory_state={
+        {
             "sources": source_inventories,
             "photos": photos_inventory,
         },
     )
+
+
+def _execute_initial(prepared, dry_run):
+    config, plan, manifest, inventories = prepared
+    total = len(manifest["files"])
+    photos = len(plan["copy_to_photos"])
+    uploads = len(plan["copy_to_uploads"])
+    logging.info("Initial inventory: %d files.", total)
+    logging.info("Files to copy to Photos: %d", photos)
+    logging.info("Files to copy to Uploads: %d", uploads)
+    logging.info("Files already identical: %d", total - photos - uploads)
+    execute_initial_plan(
+        config, plan, manifest, dry_run=dry_run, inventory_state=inventories
+    )
+
+
+@failure_code(ExitCode.ERROR_TRANSACTION)
+def initialize_album(identifier, dry_run=False):
+    """Initialize an album or resume its interrupted transaction."""
+    prepared = _prepare_initial(identifier, dry_run)
+    if prepared is not None:
+        _execute_initial(prepared, dry_run)
+
+
+@failure_code(ExitCode.ERROR_TRANSACTION)
+def review_initialization(identifier, approved=None):
+    """Under the caller's lock, preview changes or apply an approved snapshot."""
+    prepared = _prepare_initial(identifier, dry_run=True, interactive=True)
+    config, plan, _, inventories = prepared
+    # Manifest generation timestamps change even when all inputs are identical.
+    snapshot = (config, plan, inventories)
+    if approved == snapshot:
+        _execute_initial(prepared, dry_run=False)
+        return None
+    if approved is not None:
+        logging.info("Initialization plan changed. Review the new preview.")
+    logging.info("Photos folder: %s", config["target"])
+    for source in config["sources"]:
+        logging.info("Source folder: %s", source["source"])
+    logging.info("Upload folder: %s", config["sources"][0]["upload"])
+    _execute_initial(prepared, dry_run=True)
+    return snapshot

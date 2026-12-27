@@ -10,6 +10,8 @@
 
 ## Interrupted transactions
 
+If you started initialization from `create`, use `init --album <id>` for recovery with the saved configuration ID. Keep the same installation settings.
+
 - A journal records transaction progress. An identifiable interrupted transaction is resumed. If the state cannot be resolved safely, rollback is attempted and the script exits with a non-zero status.
 - After an interrupted rollback (`rolling_back`), repeat the original `sync` or `init --album ...` command. The run only finishes recovery. Interrupted preparation (`prepared`) checks that original files and manifests are unchanged before discarding incomplete staging data. Both paths report warning 15 on successful recovery. Run the command again to start new work. See [preview limitations](Dry-run.md).
 - Manifest rollback copies the backup into the manifest directory, verifies its SHA-256 digest and replaces the file atomically. This allows manifest storage on a separate filesystem. Media files still require Btrfs reflinks.

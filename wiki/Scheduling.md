@@ -17,6 +17,26 @@ A clean run exits with 0 and sends no email. A warning or failure should trigger
 
 A scheduled run with warning code 13 (a leftover temporary journal file) delivered a DSM email containing the warning and the exit status. DSM may label a nonzero status as interrupted. Check the [exit code](Exit-codes.md) and log before retrying. Warnings can accompany a completed run.
 
+## Optional scheduler management
+
+Pause scheduled synchronization during album setup. By default you do this yourself. To let the script manage a task, set [`scheduler_task`](Configuration.md#optional-scheduler-settings) to its name.
+
+Only live `create` and `init` commands, including initialization recovery, use these settings. Dry runs, setup, `check` and `sync` leave the scheduler alone. Use a unique task name and run the task as root with root ownership. An unknown, ambiguous or running task prevents the operation. Exit code 25 indicates a scheduler problem.
+
+- **Create.** If the task is enabled, the first confirmation covers both pausing it and creating the album configuration. Enter cancels both. After the copy preview, Enter **starts initialization**. Type `n` to defer.
+- **Standalone initialization.** If the task is enabled, `init` asks separately for permission to pause it. Enter cancels the operation.
+- **Manual control.** Disable the task yourself before starting if you want it to stay disabled. Only an interactive terminal can authorize a pause. An enabled task blocks non-interactive writes with exit code 25. If the task changes during confirmation, check DSM and restart the appropriate step.
+- **After creation.** If you defer initialization or a conflict prevents it, keep the task disabled. Finish with `init` and check all albums before re-enabling it manually. A later invocation cannot restore a previous invocation's pause.
+- **After successful initialization.** The script checks the manifests and confirms that no journal remains before restoring a task it paused itself. A failure before the new configuration is published can also restore the original state if there is no pending journal. If reactivation fails, check DSM before retrying. An album may already be fully initialized.
+
+### Limitations
+
+The process lock protects cooperating script instances. DSM's running-task query provides an additional check. Disabling a task is not a way to terminate a running process. Avoid concurrent manual edits and perform maintenance away from scheduled starts. DSM has no verified atomic check-and-set operation here. Missed runs, reactivation near a scheduled start and changes to a running task have not been tested.
+
+The local DSM interface `SYNO.Core.TaskScheduler.set_enable` version 2 was tested on DSM 7.4.1-90080 Update 2 with idle test tasks using both a one-time schedule and an hourly schedule. Both the WebAPI and `synoschedtask` confirmed each change. The schedule, script and notification settings were preserved in both tests. Recheck compatibility after DSM upgrades. If the two interfaces disagree, inspect the task in DSM.
+
+A crash, power loss or restart may leave the task disabled. No scheduler state is persisted by the script. After an interruption check DSM, follow [transaction recovery](Recovery.md) and verify all albums before resuming the schedule.
+
 ## Logs and log rotation
 
 For regular runs, the script writes its application log to `log_file` (template value `/volume1/custom/log/synology-photos.log`). Dry runs write to the console and do not open the log file. Leftover journal temporary files are reported with a `WARN` marker; the files are left untouched for manual review.

@@ -7,8 +7,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from _syno_photos import filesystem, settings
+from _syno_photos import create, filesystem, settings
 from _syno_photos import local_quarantine as local
 
 BUILD = Path(__file__).resolve().parents[1]
@@ -108,7 +109,7 @@ class NativeSetup(unittest.TestCase):
         config = self.paths.album_config_dir / "Summerof69.json"
         for path in (target, upload, config):
             self.assertFalse(path.exists())
-        self.invoke(script, "create", answers=answers + "yes\n")
+        self.invoke(script, "create", answers=answers + "yes\nno\n")
         self.assertTrue(upload.is_dir())
         self.assertTrue(target.is_dir())
         album = json.loads(config.read_text(encoding="utf-8"))
@@ -124,6 +125,90 @@ class NativeSetup(unittest.TestCase):
         self.invoke(script, "check")
         self.assertEqual((target / "test.jpg").read_bytes(), b"synthetic")
 
+    def initial_folders(self):
+        """Create a synthetic source and an existing Photos folder."""
+        self.invoke("setup_syno_photos.py")
+        source = self.projects / "Project/Output"
+        source.mkdir(parents=True)
+        target = self.photos / "Sample"
+        target.mkdir()
+        return source, target
+
+    def test_interactive_init(self):
+        """Check both reflink directions and an existing identical file."""
+        source, target = self.initial_folders()
+        (source / "source.jpg").write_bytes(b"source")
+        (target / "photo.jpg").write_bytes(b"photo")
+        for folder in (source, target):
+            (folder / "same.jpg").write_bytes(b"same")
+        self.invoke(
+            "syno_photos.py",
+            "create",
+            answers="Sample\n\nProject\nOutput\n\n\nyes\n\n",
+        )
+        self.assertEqual((target / "source.jpg").read_bytes(), b"source")
+        self.assertEqual((source.parent / "Uploads/photo.jpg").read_bytes(), b"photo")
+        manifest = self.paths.manifest_dir / "Sample.json"
+        self.assertEqual(
+            len(json.loads(manifest.read_text(encoding="utf-8"))["files"]), 3
+        )
+        self.assertFalse(self.paths.journal_file.exists())
+        self.invoke("syno_photos.py", "check")
+
+    def test_empty_init(self):
+        """Create a real empty manifest without any copy operations."""
+        self.initial_folders()
+        self.invoke(
+            "syno_photos.py",
+            "create",
+            answers="Sample\n\nProject\nOutput\n\n\nyes\n\n",
+        )
+        manifest = self.paths.manifest_dir / "Sample.json"
+        self.assertEqual(json.loads(manifest.read_text(encoding="utf-8"))["files"], {})
+        self.invoke("syno_photos.py", "check")
+
+    def test_conflict(self):
+        """Retain the configuration but do not copy on preview failure."""
+        source, target = self.initial_folders()
+        (source / "test.jpg").write_bytes(b"one")
+        (target / "test.jpg").write_bytes(b"two")
+        error = self.invoke(
+            "syno_photos.py",
+            "create",
+            answers="Sample\n\nProject\nOutput\n\n\nyes\n",
+            expected=34,
+        )
+        self.assertIn("Initial content conflict", error)
+        self.assertTrue((self.paths.album_config_dir / "Sample.json").exists())
+        self.assertEqual((target / "test.jpg").read_bytes(), b"two")
+        self.assertEqual((source / "test.jpg").read_bytes(), b"one")
+        self.assertFalse(list(self.paths.manifest_dir.iterdir()))
+        self.assertFalse(self.paths.journal_file.exists())
+
+    def test_reconfirm(self):
+        """Change a real source during confirmation, replacing only terminal input."""
+        source, target = self.initial_folders()
+        media = source / "test.jpg"
+        media.write_bytes(b"before")
+        answers = iter(["Sample", "", "Project", "Output", "", "", "yes"])
+        prompts = []
+
+        def answer(prompt):
+            if "Initialize" not in prompt:
+                return next(answers)
+            prompts.append(prompt)
+            self.assertLessEqual(len(prompts), 2)
+            self.assertFalse((target / media.name).exists())
+            if len(prompts) == 1:
+                media.write_bytes(b"after")
+            return "yes"
+
+        with patch("builtins.input", side_effect=answer):
+            create.create_album(False)
+        self.assertEqual(len(prompts), 2)
+        self.assertEqual((target / media.name).read_bytes(), b"after")
+        self.invoke("syno_photos.py", "check")
+
     def test_overlap(self):
         """Refuse nested sources across albums before any media changes."""
         self.invoke("setup_syno_photos.py")
@@ -131,7 +216,7 @@ class NativeSetup(unittest.TestCase):
         nested = self.projects / "Project/Output/Selected"
         nested.mkdir(parents=True)
         (nested / "sample.jpg").write_bytes(b"synthetic")
-        self.invoke(script, "create", answers="First\n\nProject\nOutput\n\n\nyes\n")
+        self.invoke(script, "create", answers="First\n\nProject\nOutput\n\n\nyes\nno\n")
         target = self.photos / "Second"
         upload = self.projects / "Project/Incoming"
         album = self.paths.album_config_dir / "Second.json"
