@@ -90,7 +90,9 @@ def build_parser():
         help="Show the initialization plan without making changes.",
     )
 
-    create = sub.add_parser("create", help="Interactively prepare an album.")
+    create = sub.add_parser(
+        "create", help="Create an album and optionally initialize it."
+    )
     create.add_argument(
         "--dry-run",
         action="store_true",
@@ -128,7 +130,7 @@ def main():
             settings.current.run_dir,
         )
         if args.command == "create":
-            create_album(dry_run)
+            create_album(dry_run, args.config)
         else:
             with ProcessLock(dry_run=dry_run):
                 warn_stale_journal_temps()

@@ -1,8 +1,9 @@
-"""Interactive album preparation, separate from media initialization."""
+"""Interactive album creation and optional initialization."""
 
 import json
 import logging
 import os
+import shlex
 import stat
 import sys
 import tempfile
@@ -16,6 +17,7 @@ from .common import VERSION, SynoPhotosError, failure_code
 from .exit_codes import ExitCode
 from .journal_store import warn_stale_journal_temps
 from .locks import LockBusy, ProcessLock
+from .workflows import review_initialization
 
 
 def _ask(label, default=""):
@@ -245,7 +247,7 @@ def _publish(path, content):
 
 
 @failure_code(ExitCode.ERROR_CONFIG)
-def create_album(dry_run):
+def create_album(dry_run, config_file=None):
     """Keep the CLI unlocked during user input and verify the plan again on apply."""
     identifier, data = _collect()
     path = settings.current.album_config_dir / (identifier + ".json")
@@ -271,6 +273,38 @@ def create_album(dry_run):
             if not exists:
                 _mkdir(folder)
         _publish(path, content)
-    logging.info(
-        "Review Photos permissions, then run init --album %s --dry-run.", identifier
-    )
+        logging.info("Album configuration saved: %s", path)
+        preview = review_initialization(identifier)
+    _confirm_initialization(identifier, preview, config_file)
+
+
+def _confirm_initialization(identifier, preview, config_file):
+    while preview is not None:
+        logging.info("Review folder permissions in Synology Photos before proceeding.")
+        try:
+            if _ask("Initialize this album now? [Y/n] ", "yes").lower() not in (
+                "y",
+                "yes",
+            ):
+                command = [sys.executable, sys.argv[0]]
+                if config_file:
+                    command.extend(["--config", config_file])
+                command.extend(["init", "--album", identifier])
+                logging.info(
+                    "Initialization deferred. Configuration saved. "
+                    "Keep scheduled sync paused until initialization completes.\n"
+                    "%s --dry-run\n%s",
+                    shlex.join(command),
+                    shlex.join(command),
+                )
+                return
+            with _exclusive(False):
+                preview = review_initialization(identifier, approved=preview)
+        except SynoPhotosError as exc:
+            if exc.code == ExitCode.ERROR_ARGUMENTS:
+                raise SynoPhotosError(
+                    f"Initialization cancelled. Configuration saved for {identifier}. "
+                    "Keep scheduled sync paused until initialization completes.",
+                    exc.code,
+                ) from exc
+            raise

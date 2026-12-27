@@ -14,7 +14,7 @@ from _syno_photos.common import SynoPhotosError
 from _syno_photos.exit_codes import ExitCode
 
 
-class CreateTests(unittest.TestCase):
+class AlbumFixture(unittest.TestCase):
     """Use real paths, JSON and locks without DSM tools."""
 
     def setUp(self):
@@ -48,6 +48,10 @@ class CreateTests(unittest.TestCase):
         stack.enter_context(patch.object(locks, "ROOT_UID", os.geteuid()))
         stack.enter_context(patch.object(filesystem, "_btrfs_fsid", return_value="fs"))
         stack.enter_context(patch.object(filesystem, "enforce_inherited_synology_acl"))
+        stack.enter_context(patch.object(workflows.local, "preflight"))
+        stack.enter_context(
+            patch("_syno_photos.journal_store.validate_journal_directory")
+        )
         self.answers = ["Album", "id", "one", "src", "", "two", "src", ""]
 
     def invoke(self, *extra, preview=False):
@@ -55,9 +59,148 @@ class CreateTests(unittest.TestCase):
         with patch("builtins.input", side_effect=self.answers + list(extra)):
             create.create_album(preview)
 
+
+class InitializationTests(AlbumFixture):
+    """Check optional initialization after publishing the configuration."""
+
+    def test_retry_confirmation_lock(self):
+        """Retry contention without asking for approval again on an unchanged plan."""
+        self.answers.append("yes")
+        with ExitStack() as stack:
+
+            def answer(prompt):
+                if "Initialize" in prompt:
+                    stack.enter_context(locks.ProcessLock())
+                    return "yes"
+                if "retry" in prompt:
+                    stack.close()
+                    return ""
+                return self.answers.pop(0)
+
+            with patch("builtins.input", side_effect=answer) as ask, patch.object(
+                workflows, "execute_initial_plan"
+            ) as execute:
+                create.create_album(False)
+        self.assertIn("retry", ask.call_args.args[0])
+        self.assertFalse(execute.call_args.kwargs["dry_run"])
+
+    def test_new_target(self):
+        """Even empty inventories require confirmation after a target change."""
+        self.answers.append("yes")
+        prompts = []
+
+        def answer(prompt):
+            if "Initialize" not in prompt:
+                return self.answers.pop(0)
+            prompts.append(prompt)
+            if len(prompts) == 1:
+                (self.paths.photos_root / "Other").mkdir()
+                data = config.read_config_file(self.album)
+                data["photos_target"] = "Other"
+                self.album.write_text(json.dumps(data), encoding="utf-8")
+                return "yes"
+            return "no"
+
+        with patch("builtins.input", side_effect=answer):
+            create.create_album(False)
+        self.assertEqual(len(prompts), 2)
+        self.assertFalse(list(self.paths.manifest_dir.iterdir()))
+
+    def test_confirm_initialization(self):
+        """Apply the freshly verified plan only after a second confirmation."""
+        with patch.object(workflows, "execute_initial_plan") as execute:
+            self.invoke("yes", "y")
+        self.assertEqual(
+            [call.kwargs["dry_run"] for call in execute.call_args_list], [True, False]
+        )
+        self.assertEqual(execute.call_args.args[2]["files"], {})
+
+    def test_deferred(self):
+        """Retain the settings path when explicitly deferring initialization."""
+        with patch(
+            "builtins.input", side_effect=self.answers + ["yes", "no"]
+        ), self.assertLogs(level="INFO") as logs:
+            create.create_album(False, "/test path/custom.json")
+        self.assertIn(
+            "--config '/test path/custom.json' init --album id --dry-run",
+            " ".join(logs.output),
+        )
+        self.assertTrue(self.album.exists())
+        self.assertFalse(list(self.paths.manifest_dir.iterdir()))
+
+    def test_cancel_initialization(self):
+        """Report that the configuration already exists on EOF."""
+        with self.assertRaisesRegex(SynoPhotosError, "Configuration saved") as error:
+            self.invoke("y", EOFError())
+        self.assertEqual(error.exception.code, ExitCode.ERROR_ARGUMENTS)
+        self.assertTrue(self.album.is_file())
+
+    def test_initial_conflict(self):
+        """Conflicts prevent the second prompt and preserve both originals."""
+        self.target.mkdir()
+        photo = self.target / "file.jpg"
+        source = self.upload.parent / "src/file.jpg"
+        photo.write_bytes(b"one")
+        source.write_bytes(b"two")
+        with self.assertRaisesRegex(
+            SynoPhotosError, "Initial content conflict"
+        ) as error:
+            self.invoke("yes")
+        self.assertEqual(error.exception.code, ExitCode.ERROR_CONFLICT)
+        self.assertTrue(self.album.exists())
+        self.assertEqual(photo.read_bytes(), b"one")
+        self.assertEqual(source.read_bytes(), b"two")
+        self.assertFalse(self.paths.journal_file.exists())
+
+    def test_reconfirm(self):
+        """A same-size edit with the same timestamp needs fresh approval."""
+        source = self.upload.parent / "src/file.jpg"
+        source.write_bytes(b"old")
+        before = source.stat()
+        prompts = []
+        self.answers.append("y")
+
+        def answer(prompt):
+            if "Initialize" not in prompt:
+                return self.answers.pop(0)
+            prompts.append(prompt)
+            with locks.ProcessLock():
+                if len(prompts) == 1:
+                    source.write_bytes(b"new")
+                    os.utime(source, ns=(before.st_atime_ns, before.st_mtime_ns))
+                    return "yes"
+                return "no"
+
+        with patch("builtins.input", side_effect=answer):
+            create.create_album(False)
+        self.assertEqual(len(prompts), 2)
+        self.assertFalse((self.target / source.name).exists())
+        self.assertFalse(list(self.paths.manifest_dir.iterdir()))
+
+    def test_journal_after_preview(self):
+        """Never resume another transaction through the interactive command."""
+        self.answers.append("y")
+
+        def answer(prompt):
+            if "Initialize" in prompt:
+                self.paths.journal_file.write_bytes(b"pending")
+                return "yes"
+            return self.answers.pop(0)
+
+        with patch("builtins.input", side_effect=answer), self.assertRaises(
+            SynoPhotosError
+        ) as error:
+            create.create_album(False)
+        self.assertEqual(error.exception.code, ExitCode.ERROR_JOURNAL)
+        self.assertEqual(self.paths.journal_file.read_bytes(), b"pending")
+
+
+class CreateTests(AlbumFixture):
+    """Check album creation without applying the initialization plan."""
+
     def test_create(self):
         """Both sources survive serialization and no manifest is created."""
-        self.invoke("yes")
+        self.invoke("yes", "no")
         self.assertTrue(self.upload.is_dir())
         self.assertTrue(self.target.is_dir())
         self.assertEqual(len(config.load_config(self.album)["sources"]), 2)
@@ -65,7 +208,7 @@ class CreateTests(unittest.TestCase):
         self.assertFalse(list(self.paths.manifest_dir.iterdir()))
         (self.upload.parent / "other").mkdir()
         self.answers = ["Other", "id", "new", "one", "other", "OtherUploads", ""]
-        self.invoke("yes")
+        self.invoke("yes", "no")
         self.assertTrue((self.album.parent / "new.json").exists())
 
     def test_nested_sources(self):
@@ -81,7 +224,7 @@ class CreateTests(unittest.TestCase):
 
     def test_other_album_layout(self):
         """Include uninitialized albums in create and init, even in preview."""
-        self.invoke("yes")
+        self.invoke("yes", "no")
         (self.upload.parent / "src/sub").mkdir()
         self.answers = ["Other", "other", "one", "src/sub", "Incoming", ""]
         target = self.paths.photos_root / "Other"
@@ -111,7 +254,7 @@ class CreateTests(unittest.TestCase):
 
     def test_layout_after_confirmation(self):
         """Recheck a new conflicting album added while waiting for confirmation."""
-        self.invoke("yes")
+        self.invoke("yes", "no")
         self.answers = ["Album/Nested", "other", "one", "other", "Incoming", ""]
         (self.upload.parent / "other").mkdir()
         hidden = self.album.with_suffix(".pending")
@@ -134,7 +277,7 @@ class CreateTests(unittest.TestCase):
         """Keep the original leaf and normalize only the ID."""
         (self.paths.photos_root / "Music").mkdir()
         self.answers = ["Music/Summer of '69", "", "one", "src", "", ""]
-        self.invoke("yes")
+        self.invoke("yes", "no")
         data = config.read_config_file(self.album.parent / "Summerof69.json")
         self.assertEqual(data["name"], "Summer of '69")
         self.assertEqual(data["photos_target"], "Music/Summer of '69")
@@ -142,7 +285,7 @@ class CreateTests(unittest.TestCase):
     def test_normalization(self):
         """Remove punctuation, preserving case, hyphens and underscores."""
         self.answers = ["Müller & Schmidt-Österreich_ß", "", "one", "src", "", ""]
-        self.invoke("yes")
+        self.invoke("yes", "no")
         self.assertTrue(
             (self.album.parent / "MuellerSchmidt-Oesterreich_ss.json").exists()
         )
@@ -150,7 +293,7 @@ class CreateTests(unittest.TestCase):
     def test_empty_suggestion(self):
         """Require manual input when the suggested ID would be empty."""
         self.answers = ["!!!", "", "manual", "one", "src", "", ""]
-        self.invoke("yes")
+        self.invoke("yes", "no")
         self.assertTrue((self.album.parent / "manual.json").exists())
 
     def test_preview_cancel(self):
@@ -176,7 +319,7 @@ class CreateTests(unittest.TestCase):
             "src",
             "",
         ]
-        self.invoke("yes")
+        self.invoke("yes", "no")
         data = config.read_config_file(self.album)
         self.assertEqual(data["photos_target"], "Album")
         self.assertEqual(data["primary"]["project"], "one")
@@ -184,7 +327,7 @@ class CreateTests(unittest.TestCase):
 
     def test_duplicate_target(self):
         """A different project cannot reuse the same relative Photos target."""
-        self.invoke("y")
+        self.invoke("y", "no")
         with patch("builtins.input", side_effect=["Album", KeyboardInterrupt()]) as ask:
             with self.assertRaisesRegex(SynoPhotosError, "cancelled"):
                 create.create_album(False)
@@ -229,7 +372,7 @@ class CreateTests(unittest.TestCase):
             "",
         ]
         (self.upload.parent / "other").mkdir()
-        self.invoke("yes")
+        self.invoke("yes", "no")
         data = config.read_config_file(self.album)
         self.assertEqual(data["primary"]["upload_folder"], "Incoming")
         self.assertEqual(len(data["secondary"]), 2)
@@ -241,14 +384,14 @@ class CreateTests(unittest.TestCase):
         self.target.mkdir()
         media = self.target / "photo.jpg"
         media.write_bytes(b"existing")
-        self.invoke("yes")
+        self.invoke("yes", "no")
         self.assertEqual(media.read_bytes(), b"existing")
 
     def test_symlink(self):
         """A symbolic link cannot stand in for the upload folder."""
         self.upload.symlink_to(self.paths.photos_root)
         self.answers.insert(5, "OtherUploads")
-        self.invoke("y")
+        self.invoke("y", "no")
         self.assertTrue((self.upload.parent / "OtherUploads").is_dir())
         self.assertTrue(self.upload.is_symlink())
 
@@ -262,7 +405,7 @@ class CreateTests(unittest.TestCase):
         """Leave pending recovery alone."""
         self.paths.journal_file.touch()
         with self.assertRaisesRegex(SynoPhotosError, "recovery"):
-            self.invoke("y")
+            self.invoke("y", "no")
 
     def test_busy(self):
         """Retry twice, releasing a real competing lock at the second prompt."""
