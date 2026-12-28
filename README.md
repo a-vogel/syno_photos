@@ -28,7 +28,7 @@ Source files take precedence over edits in Photos. **Deleting a file from a sour
 
 ## Documentation and development
 
-The [wiki](wiki/Home.md) includes setup, operations, [exit codes](wiki/Exit-codes.md) and troubleshooting.
+The [wiki](wiki/Home.md) covers [path and volume requirements](wiki/Configuration.md), [command-line syntax](wiki/Command-line-reference.md), [exit codes](wiki/Exit-codes.md) and troubleshooting.
 
 - [Changelog](CHANGELOG.md) covers published releases.
 - [Upcoming changes](https://github.com/a-vogel/syno_photos/blob/dev/CHANGELOG.md#unreleased) lists changes merged into `dev` for the next release.

@@ -14,6 +14,7 @@ For changes merged into `dev` since the latest release, see the [development cha
 ### Documentation
 
 - Clarify [which files can live on another volume](wiki/Configuration.md#which-paths-can-use-another-volume) and how album paths resolve.
+- Add a [command-line reference](wiki/Command-line-reference.md) covering both scripts, option placement and confirmation defaults.
 
 ### Development
 

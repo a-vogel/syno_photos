@@ -7,7 +7,7 @@ The scripts, installation settings, album configurations, manifests and log can 
 | Location | How to choose it |
 | --- | --- |
 | Scripts and modules | Keep both entry scripts and the complete `_syno_photos` package together. The standard layout lets the scripts find the settings automatically. |
-| Installation settings | The standard location is `<base>/etc/syno_photos.json` for scripts in `<base>/scripts/sbin`. For another location, supply `--config FILE` on every invocation, including the scheduled task. |
+| Installation settings | The standard location is `<base>/etc/syno_photos.json` for scripts in `<base>/scripts/sbin`. For another location, supply [`--config FILE`](Command-line-reference.md#syntax) on every invocation, including the scheduled task. |
 | Album configurations, manifests and log | Set `album_config_dir`, `manifest_dir` and `log_file` independently using absolute paths. Manifest backups stay alongside their manifests. Only the log directory can use the more permissive shared directory modes described below. |
 | Projects, Photos and runtime data | Set `project_root`, `photos_root` and `run_dir` relative to `volume_root`. The lock, journal and temporary transaction data follow `run_dir`. |
 | Quarantine directories | Setup creates a permanent `.syno_photos_quarantine` under each of `project_root` and `photos_root`. These locations are fixed. Reflinks can cross Btrfs subvolumes, but an atomic move into quarantine must stay within the same subvolume and mount. |
