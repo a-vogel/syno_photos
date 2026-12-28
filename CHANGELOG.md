@@ -1,5 +1,21 @@
 # Changelog
 
+For changes merged into `dev` since the latest release, see the [development changelog](https://github.com/a-vogel/syno_photos/blob/dev/CHANGELOG.md#unreleased).
+
+## Unreleased
+
+### Added
+
+- [Initialize an album](wiki/Albums.md) immediately after `create`. Review the copy plan in both directions, then press Enter to initialize or type `n` to defer. If the plan changes, the script asks for confirmation again. ([#2](https://github.com/a-vogel/syno_photos/pull/2))
+- [Rename an album](wiki/Renaming-albums.md) within its parent folder with `rename`. The album ID and source paths stay the same. Use `rename --recover` to roll back an interrupted rename. Review sharing links and Photo Requests after renaming. ([#3](https://github.com/a-vogel/syno_photos/pull/3))
+- Set [`scheduler_task`](wiki/Scheduling.md#optional-scheduler-management) to let the script temporarily pause a DSM task during album creation, initialization, renaming and recovery. Scheduler management is off by default. Exit code 25 indicates a scheduler problem. ([#2](https://github.com/a-vogel/syno_photos/pull/2), [#3](https://github.com/a-vogel/syno_photos/pull/3))
+
+### Development
+
+- Guard `main` and `dev` against direct local commits with pre-commit. GitHub Actions now runs pre-commit alongside unit tests on pushes and pull requests. ([#1](https://github.com/a-vogel/syno_photos/pull/1))
+- Automate pre-commit hook updates through pull requests and keep the Black version used by `blacken-docs` in sync with the Black hook. ([#1](https://github.com/a-vogel/syno_photos/pull/1))
+- Extend unit and DSM integration tests to cover interactive initialization, rename collisions and recovery after process interruption. Unit tests also simulate scheduler failures. ([#2](https://github.com/a-vogel/syno_photos/pull/2), [#3](https://github.com/a-vogel/syno_photos/pull/3))
+
 ## 1.0.0 – 2026-12-25
 
 Initial public release of syno_photos for Synology DSM.
