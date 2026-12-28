@@ -57,7 +57,7 @@ class NativeSetup(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         return Path(temp.name)
 
-    def invoke(self, script, *args, answers="", expected=0):
+    def invoke(self, script, *args, answers="", expected=0, automatic_config=True):
         """Run the actual entry point with explicit isolated settings."""
         env = os.environ.copy()
         env.pop("DRY_RUN", None)
@@ -66,8 +66,7 @@ class NativeSetup(unittest.TestCase):
                 sys.executable,
                 "-B",
                 str(BUILD / script),
-                "--config",
-                str(self.config),
+                *(["--config", str(self.config)] if automatic_config else []),
                 *args,
             ],
             cwd=BUILD,
@@ -211,6 +210,68 @@ sys.exit(cli.main())
         self.assertTrue(
             os.path.samestat(occupied[0], (self.photos / "MovedAside").stat())
         )
+
+    def test_interactive_setup(self):
+        """Install into fresh test roots, then reuse the generated settings."""
+        script = "setup_syno_photos.py"
+        base = self.admin / "Interactive setup"
+        output = base / "etc/syno_photos.json"
+        answers = (
+            "\n".join(
+                [
+                    "/volume1",
+                    str(base),
+                    str(self.projects.relative_to(VOLUME)),
+                    str(self.photos.relative_to(VOLUME)),
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                ]
+            )
+            + "\n"
+        )
+        self.invoke(
+            script,
+            "--interactive",
+            "--dry-run",
+            automatic_config=False,
+            answers=answers,
+        )
+        self.assertFalse(base.exists())
+        self.invoke(
+            script, "--interactive", automatic_config=False, answers=answers + "\n"
+        )
+        self.assertFalse(base.exists())
+        for root in (self.projects, self.photos):
+            self.assertFalse((root / local.NAME).exists())
+        self.invoke(
+            script, "--interactive", automatic_config=False, answers=answers + "yes\n"
+        )
+        paths = settings.load(output)
+        self.assertEqual(paths.project_root, self.projects)
+        self.assertEqual(paths.photos_root, self.photos)
+        self.assertEqual(paths.run_dir, base / "run")
+        self.assertIsNone(paths.scheduler_task)
+        self.assertFalse(paths.log_file.exists())
+        for path in (
+            output.parent,
+            *settings.administrative_directories(paths),
+            output,
+        ):
+            info = path.lstat()
+            self.assertEqual((info.st_uid, info.st_gid), (0, 0))
+            self.assertEqual(info.st_mode & 0o7777, 0o600 if path == output else 0o700)
+        for root in (self.projects, self.photos):
+            self.assertTrue(local.provision(root))
+        self.config = output
+        saved = output.read_bytes()
+        self.invoke(script, "--interactive", expected=22)
+        self.invoke(script)
+        self.assertEqual(output.read_bytes(), saved)
+        self.invoke("syno_photos.py", "check", "--dry-run", expected=11)
 
     def test_shared_logs(self):
         """Verify Linux mode on DSM without touching the actual shared log path."""
