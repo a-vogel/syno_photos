@@ -73,7 +73,16 @@ def _scheduler_options(data):
     return {"scheduler_task": task}
 
 
-def _parse_paths(data):
+def parse_volume(volume):
+    """Validate a DSM volume name before resolving relative settings."""
+    if not isinstance(volume, str) or not re.fullmatch(r"/volume[1-9][0-9]*", volume):
+        raise ValueError("volume_root must be /volume followed by a positive integer")
+    return Path(volume)
+
+
+def parse_paths(data):
+    """Validate settings from a file or interactive setup."""
+
     if not isinstance(data, dict):
         raise ValueError("expected a JSON object")
     data = data.copy()
@@ -81,9 +90,7 @@ def _parse_paths(data):
     keys = {field.name for field in fields(Paths)} - options.keys()
     if keys != data.keys():
         raise ValueError(f"missing or unknown keys: {sorted(keys ^ data.keys())}")
-    volume = data["volume_root"]
-    if not isinstance(volume, str) or not re.fullmatch(r"/volume[1-9][0-9]*", volume):
-        raise ValueError("volume_root must be a DSM volume such as /volume1")
+    volume = parse_volume(data["volume_root"])
     values = {}
     for key, value in data.items():
         if not isinstance(value, str) or any(c in value for c in "\0\r\n"):
@@ -119,7 +126,7 @@ def load(filename=None):
                 or stat.S_IMODE(info.st_mode) != 0o600
             ):
                 raise ValueError("expected a root-owned regular file with mode 0600")
-            paths = _parse_paths(json.load(handle, object_pairs_hook=_unique_keys))
+            paths = parse_paths(json.load(handle, object_pairs_hook=_unique_keys))
             if path.absolute().parent == paths.album_config_dir:
                 raise ValueError(
                     "keep settings outside the album configuration directory"

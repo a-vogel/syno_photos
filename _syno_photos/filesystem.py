@@ -186,9 +186,10 @@ def _btrfs_fsid(directory):
 
 
 @failure_code(ExitCode.ERROR_DIRECTORY)
-def validate_data_volume(*directories):
+def validate_data_volume(*directories, volume=None):
     """Check actual Btrfs identities, including mounts below the volume root."""
-    volume = settings.current.volume_root
+    if volume is None:
+        volume = settings.current.volume_root
     expected = _btrfs_fsid(volume)
     for directory in directories:
         if _btrfs_fsid(directory) != expected:
