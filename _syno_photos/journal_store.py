@@ -331,7 +331,7 @@ def write_sync_journal(data):
 
 
 @failure_code(ExitCode.ERROR_JOURNAL)
-def load_sync_journal():
+def load_sync_journal(*, allow_rename=False):
     """Load a strictly protected journal, if one exists."""
     validate_journal_directory()
 
@@ -357,6 +357,8 @@ def load_sync_journal():
         raise SynoPhotosError(f"Cannot read transaction journal: {exc}") from exc
 
     validate_journal_data(data)
+    if data.get("workflow") == "rename" and not allow_rename:
+        raise SynoPhotosError("Pending album rename. Run rename --recover first.")
     return data
 
 
