@@ -7,6 +7,11 @@
 5. [Review the synchronization rules](Synchronization.md) and verify a manual run.
 6. [Schedule regular runs](Scheduling.md) and configure notifications.
 
+## Reference
+
+- [Command-line syntax, verbs and options](Command-line-reference.md)
+- [Which paths can use another volume?](Configuration.md#which-paths-can-use-another-volume)
+
 ## Operations
 
 - [Rename an album](Renaming-albums.md) and review permissions and sharing links.

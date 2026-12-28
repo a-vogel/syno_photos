@@ -11,6 +11,11 @@ For changes merged into `dev` since the latest release, see the [development cha
 - [Rename an album](wiki/Renaming-albums.md) within its parent folder with `rename`. The album ID and source paths stay the same. Use `rename --recover` to roll back an interrupted rename. Review sharing links and Photo Requests after renaming. ([#3](https://github.com/a-vogel/syno_photos/pull/3))
 - Set [`scheduler_task`](wiki/Scheduling.md#optional-scheduler-management) to let the script temporarily pause a DSM task during album creation, initialization, renaming and recovery. Scheduler management is off by default. Exit code 25 indicates a scheduler problem. ([#2](https://github.com/a-vogel/syno_photos/pull/2), [#3](https://github.com/a-vogel/syno_photos/pull/3))
 
+### Documentation
+
+- Clarify [which files can live on another volume](wiki/Configuration.md#which-paths-can-use-another-volume) and how album paths resolve. ([#6](https://github.com/a-vogel/syno_photos/pull/6))
+- Add a [command-line reference](wiki/Command-line-reference.md) covering both scripts, option placement and confirmation defaults. ([#6](https://github.com/a-vogel/syno_photos/pull/6))
+
 ### Development
 
 - Guard `main` and `dev` against direct local commits with pre-commit. GitHub Actions now runs pre-commit alongside unit tests on pushes and pull requests. ([#1](https://github.com/a-vogel/syno_photos/pull/1))
