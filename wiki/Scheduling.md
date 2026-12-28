@@ -19,12 +19,13 @@ A scheduled run with warning code 13 (a leftover temporary journal file) deliver
 
 ## Optional scheduler management
 
-Pause scheduled synchronization during album setup. By default you do this yourself. To let the script manage a task, set [`scheduler_task`](Configuration.md#optional-scheduler-settings) to its name.
+Pause scheduled synchronization during album setup and renaming. By default you do this yourself. To let the script manage a task, set [`scheduler_task`](Configuration.md#optional-scheduler-settings) to its name.
 
-Only live `create` and `init` commands, including initialization recovery, use these settings. Dry runs, setup, `check` and `sync` leave the scheduler alone. Use a unique task name and run the task as root with root ownership. An unknown, ambiguous or running task prevents the operation. Exit code 25 indicates a scheduler problem.
+Only live `create`, `init` and `rename` commands use these settings, including recovery with `init` or `rename --recover`. Dry runs, setup, `check` and `sync` leave the scheduler alone. Use a unique task name and run the task as root with root ownership. An unknown, ambiguous or running task prevents the operation. Exit code 25 indicates a scheduler problem.
 
 - **Create.** If the task is enabled, the first confirmation covers both pausing it and creating the album configuration. Enter cancels both. After the copy preview, Enter **starts initialization**. Type `n` to defer.
 - **Standalone initialization.** If the task is enabled, `init` asks separately for permission to pause it. Enter cancels the operation.
+- **[Rename or roll back a rename](Renaming-albums.md).** One confirmation covers the operation and any temporary pause. Enter cancels both. After a successful rename or verified rollback, the script restores only a task it paused during that invocation. If reactivation fails, check the folder and task state before retrying. The rename may already have completed.
 - **Manual control.** Disable the task yourself before starting if you want it to stay disabled. Only an interactive terminal can authorize a pause. An enabled task blocks non-interactive writes with exit code 25. If the task changes during confirmation, check DSM and restart the appropriate step.
 - **After creation.** If you defer initialization or a conflict prevents it, keep the task disabled. Finish with `init` and check all albums before re-enabling it manually. A later invocation cannot restore a previous invocation's pause.
 - **After successful initialization.** The script checks the manifests and confirms that no journal remains before restoring a task it paused itself. A failure before the new configuration is published can also restore the original state if there is no pending journal. If reactivation fails, check DSM before retrying. An album may already be fully initialized.

@@ -9,8 +9,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from _syno_photos import create, filesystem, settings
+from _syno_photos import create, filesystem, rename, settings
 from _syno_photos import local_quarantine as local
+from _syno_photos.common import SynoPhotosError
 
 BUILD = Path(__file__).resolve().parents[1]
 VOLUME = Path("/volume1")
@@ -79,6 +80,137 @@ class NativeSetup(unittest.TestCase):
         print(script, args, result.stdout, result.stderr, flush=True)
         self.assertEqual(result.returncode, expected, result.stderr)
         return result.stderr
+
+    def rename_fixture(self):
+        """Initialize a synthetic album without any scheduler configuration."""
+        source, target = self.initial_folders()
+        (source / "source.jpg").write_bytes(b"synthetic")
+        self.assertIsNone(self.paths.scheduler_task)
+        self.invoke(
+            "syno_photos.py", "create", answers="Sample\n\nProject\nOutput\n\n\nyes\n\n"
+        )
+        return (
+            target,
+            self.paths.album_config_dir / "Sample.json",
+            self.paths.manifest_dir / "Sample.json",
+        )
+
+    def test_rename_round_trip(self):
+        """Exercise numbered selection, ID selection and a native round trip."""
+        target, album, manifest = self.rename_fixture()
+        script = "syno_photos.py"
+        new = self.photos / "Summer of '69"
+        before = target.stat()
+        image = (target / "source.jpg").stat()
+        original = manifest.read_bytes()
+        self.invoke(script, "rename", "--dry-run", answers="1\nSummer of '69\n")
+        self.invoke(script, "rename", "--album", "Sample", answers="Summer of '69\n\n")
+        self.assertFalse(new.exists())
+        self.assertEqual(original, manifest.read_bytes())
+        self.invoke(script, "rename", answers="1\nSummer of '69\ny\n")
+        self.assertFalse(target.exists())
+        self.assertTrue(os.path.samestat(before, new.stat()))
+        self.assertTrue(os.path.samestat(image, (new / "source.jpg").stat()))
+        self.assertEqual((new / "source.jpg").read_bytes(), b"synthetic")
+        self.assertEqual(json.loads(album.read_bytes())["photos_target"], new.name)
+        updated = json.loads(manifest.read_bytes())
+        self.assertEqual(updated["album"], new.name)
+        for key in ("files", "sources"):
+            self.assertEqual(updated[key], json.loads(original)[key])
+        self.assertEqual(manifest.with_suffix(".json.bak").read_bytes(), original)
+        self.invoke(script, "check", "--dry-run")
+        self.invoke(script, "sync", "--dry-run")
+        self.invoke(script, "rename", "--album", "Sample", answers="Sample\ny\n")
+        self.assertTrue(os.path.samestat(before, target.stat()))
+        self.assertFalse(new.exists())
+        self.assertFalse(self.paths.journal_file.exists())
+        self.invoke(script, "check", "--dry-run")
+
+    def test_rename_interruption(self):
+        """Exit a child after publishing the configuration and recover via CLI."""
+        target, album, manifest = self.rename_fixture()
+        before = target.stat()
+        originals = album.read_bytes(), manifest.read_bytes()
+        script = "syno_photos.py"
+        child = """
+import os
+import sys
+from _syno_photos import cli, rename_transaction
+persist = rename_transaction._persist
+def interrupt(path, content):
+    persist(path, content)
+    if path.name == "Sample.json":
+        os._exit(77)
+rename_transaction._persist = interrupt
+sys.exit(cli.main())
+"""
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                "-c",
+                child,
+                "--config",
+                str(self.config),
+                "rename",
+                "--album",
+                "Sample",
+            ],
+            cwd=BUILD,
+            env=dict(os.environ, DRY_RUN="0"),
+            input="Moved\ny\n",
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 77, result.stderr)
+        self.assertTrue(self.paths.journal_file.is_file())
+        self.assertTrue(os.path.samestat(before, (self.photos / "Moved").stat()))
+        self.assertEqual(json.loads(album.read_bytes())["name"], "Moved")
+        self.assertEqual(manifest.read_bytes(), originals[1])
+        for command in (("sync",), ("init", "--album", "Sample")):
+            self.invoke(script, *command, "--dry-run", expected=40)
+        self.invoke(script, "rename", "--recover", "--dry-run")
+        self.assertFalse(target.exists())
+        self.invoke(script, "rename", "--recover", answers="yes\n")
+        self.assertTrue(os.path.samestat(before, target.stat()))
+        self.assertEqual((album.read_bytes(), manifest.read_bytes()), originals)
+        self.assertFalse(self.paths.journal_file.exists())
+        self.invoke(script, "sync", "--dry-run")
+
+    def test_rename_collision(self):
+        """Verify native no-replace when a target appears after validation."""
+        target, album, manifest = self.rename_fixture()
+        before = album.read_bytes(), manifest.read_bytes()
+        other = self.photos / "Occupied"
+        move = filesystem.rename_noreplace_at
+
+        occupied = []
+
+        def collide(*args):
+            other.mkdir()
+            occupied.append(other.stat())
+            try:
+                move(*args)
+            except FileExistsError:
+                raise
+            except OSError as exc:
+                self.fail(f"Expected EEXIST, got {exc}")
+
+        with patch.object(filesystem, "rename_noreplace_at", collide), patch(
+            "builtins.input", side_effect=["Occupied", "yes"]
+        ), self.assertRaises(SynoPhotosError):
+            rename.rename_album("Sample", False, False, self.config)
+        self.assertTrue(target.is_dir())
+        self.assertTrue(os.path.samestat(occupied[0], other.stat()))
+        self.assertEqual((album.read_bytes(), manifest.read_bytes()), before)
+        self.assertTrue(self.paths.journal_file.exists())
+        other.rename(self.photos / "MovedAside")
+        self.invoke("syno_photos.py", "rename", "--recover", answers="yes\n")
+        self.assertFalse(self.paths.journal_file.exists())
+        self.assertTrue(
+            os.path.samestat(occupied[0], (self.photos / "MovedAside").stat())
+        )
 
     def test_shared_logs(self):
         """Verify Linux mode on DSM without touching the actual shared log path."""

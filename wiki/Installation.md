@@ -39,6 +39,6 @@ Reflinks can cross shared folders on the same supported Btrfs volume. Atomic mov
 
 On DSM, creating a directory with mode `0700` alone can leave inherited SMB access in place. Setup explicitly sets permissions through the open directory descriptor and checks for `root:root`, mode `0700` and DSM Linux permissions without inherited ACLs. Keep both directories private and exclude them from album paths. A missing or unsafe quarantine stops the affected operation with exit code 42. Run setup for missing directories when no recovery is pending.
 
-In Synology Photos, an administrator may see an empty folder named `.syno_photos_quarantine`. In testing, the entry remained visible even after removal of the test directory and a fresh login. The restricted viewer could not access it. Leave the installed directory in place and verify visibility with your own permissions.
+**Shared Space visibility.** Synology Photos may show `.syno_photos_quarantine` and its subfolders even with mode `0700` and DSM Linux permissions. In an isolated test, both an administrator and a user with View access to the parent could open the folders. Neither saw the test image. This observation does not guarantee that quarantined media are inaccessible. See [test limitations](Development.md#shared-space-checks). Leave the installed directories in place and check visibility with your own user roles.
 
 [Wiki home](Home.md)

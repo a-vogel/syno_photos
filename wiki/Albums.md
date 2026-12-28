@@ -19,7 +19,7 @@ Run the following command as root in a terminal. Pause scheduled synchronization
 
 Invalid entries prompt again for the same field. The program rechecks the complete plan under the process lock before writing.
 
-If another process holds the lock, press Enter to retry or Ctrl+C to cancel. The program releases the lock during confirmation and checks the plan again before writing. If the album configuration, inventories or copy plan change, review the new preview and confirm again. A conflict stops initialization. Other commands still return 24 on lock contention.
+If another process holds the lock, press Enter to retry or Ctrl+C to cancel. The program releases the lock during confirmation and checks the plan again before writing. If the album configuration, inventories or copy plan change, review the new preview and confirm again. A conflict stops initialization. The same lock retry is available for `rename`. Standalone `init`, `check` and `sync` report exit code 24 on contention.
 
 `create` reuses existing directories and applies DSM ACL inheritance to newly created folders. It publishes the configuration with mode `0600` without overwriting existing files. If `create` fails midway, inspect any newly created folders before retrying. They are left in place to protect user data.
 
@@ -35,6 +35,12 @@ For the [single-source example](../examples/single-source.json), use these answe
 | Primary source folder | `Output` | The project's `Output` directory |
 | Upload folder | Accept `Uploads` | The primary project |
 | Secondary project | Press Enter to finish | No additional source |
+
+## Folder permissions
+
+Set access in Synology Photos. For a nested album, DSM may require **View** on the parent before you can grant **Manager** on the child. In the example above, check access to `Music` before assigning the role on `Summer of '69`. Review which other folders the parent permission exposes.
+
+To change an initialized album's folder name, use [rename](Renaming-albums.md). Editing the target path alone leaves the folder and metadata out of sync.
 
 ## Prepare an album manually
 
@@ -73,7 +79,7 @@ If both `Day01/Online` and `Day02/Online` contain `IMG_0001.jpg`, both claim the
 
 The same scheduler checks apply to a live standalone `init`. Use this command for manually configured albums or deferred initialization. Skip it if `create` already initialized the album.
 
-Each album name and resolved Photos target must be unique across configurations, including those for different projects. `create`, a new `init`, `check` and a new `sync` enforce this rule, including in dry-run mode.
+Each album name and resolved Photos target must be unique across configurations, including those for different projects. `create`, a new `init`, `rename`, `check` and a new `sync` enforce this rule, including in dry-run mode.
 
 Keep all source, upload and Photos folders separate. None may contain another, even across albums. Projects may share a parent directory. For example, `Output` and `Output/Selected` overlap, while `Output` and `Selected` are siblings. Both `create` and a new `init` validate the layout against every album configuration, including those without a manifest. Resolve invalid paths in existing configurations first.
 

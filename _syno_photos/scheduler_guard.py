@@ -58,6 +58,20 @@ class SchedulerGuard:
             )
         return "Create this configuration and missing folders? [y/N] "
 
+    def rename_prompt(self, recover):
+        """Confirm the task state together with the proposed rename or rollback."""
+        action = "roll back the interrupted rename" if recover else "rename this album"
+        if self.name:
+            self.expected = scheduler.get_task(self.name)
+            if self.expected.enabled:
+                _require_terminal()
+                return (
+                    f"Temporarily disable '{self.name}' and {action}? "
+                    "The task will resume after verified completion. [y/N] "
+                )
+            logging.info("Task '%s' will remain disabled.", self.name)
+        return f"Proceed to {action}? [y/N] "
+
     @contextmanager
     def locked(self, acquire):
         """Recheck the confirmed task under lock. Standalone init asks separately."""

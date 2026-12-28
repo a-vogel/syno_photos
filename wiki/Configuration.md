@@ -77,7 +77,7 @@ Manifests record absolute source paths. Changing `volume_root` does not move fil
 
 ## Optional scheduler settings
 
-Leave `scheduler_task` at `null` or omit it to manage the schedule yourself. Once the [DSM task](Scheduling.md) exists, set this key to its exact, unique name to enable automatic management. Use a nonempty string without leading or trailing whitespace or control characters.
+Leave `scheduler_task` at `null` or omit it to manage the schedule yourself. Once the [DSM task](Scheduling.md) exists, set this key to its exact, unique name to enable automatic management during `create`, `init`, `rename` and their recovery steps. Use a nonempty string without leading or trailing whitespace or control characters.
 
 For example, if the task is named `syno_photos`, set `"scheduler_task": "syno_photos"` in the settings file.
 

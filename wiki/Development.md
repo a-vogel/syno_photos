@@ -91,6 +91,18 @@ Use an isolated build directly under `/volume1/custom/test/` and dedicated test 
 /bin/python3 -B -m tests.dsm_transactions
 ```
 
-The suites exercise repeated setup, interactive and deferred initialization, empty albums, changed plans, initial conflicts, rejection of overlapping directories before creation and initialization, initialization, validation, synchronization, reflinks, quarantine, rollback and cleanup. SMB access and Photos visibility require separate checks.
+The suites exercise setup, initialization, overlapping paths, synchronization, reflinks, quarantine, rollback and cleanup. [Native rename tests](../tests/dsm_setup.py) also cover a round trip, a destination created just before the move and recovery after a child process exits between configuration and manifest updates. The child exits with 77 intentionally. The suite itself should exit with 0. [Portable rename tests](../tests/test_rename.py) simulate scheduler failures and interruptions at individual write boundaries.
+
+### Shared Space checks
+
+Use a separate test configuration, synthetic media and a dedicated harmless task. In a manual test on DSM 7.4.1 with Synology Photos 1.9.1, the folder and image inodes survived both renames. Image sizes and SHA-256 hashes stayed unchanged. The script paused and restored the test task each time. The final sync preview planned no media operations.
+
+For the [quarantine visibility check](Installation.md#quarantine-directories), a synthetic JPEG was copied into a test subfolder under a hidden filename without an extension. This simulated the naming scheme without a live transaction. Neither user saw the file in Photos. The filename may have prevented indexing, so this test cannot establish whether permissions alone would block access.
+
+Both users could open a separate control JPEG with a normal filename. Only the administrator could download it. This difference concerns the control image alone.
+
+### Cleaning up test data
+
+Verify the test paths, file identities and checksums before removing synthetic media. Check for pending journals and active processes first. DSM may leave index and preview data in `@eaDir`. Leave these files to DSM and remove the remaining disposable parent folder through the DSM interface. Verify that only the intended test roots are gone.
 
 [Wiki home](Home.md)
