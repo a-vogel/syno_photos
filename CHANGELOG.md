@@ -6,6 +6,7 @@ For changes merged into `dev` since the latest release, see the [development cha
 
 ### Added
 
+- Run [interactive setup](wiki/Installation.md#interactive-setup) with `setup_syno_photos.py --interactive` to preview paths, create protected directories and save a new settings file. Existing settings are never overwritten. ([#5](https://github.com/a-vogel/syno_photos/pull/5))
 - [Initialize an album](wiki/Albums.md) immediately after `create`. Review the copy plan in both directions, then press Enter to initialize or type `n` to defer. If the plan changes, the script asks for confirmation again. ([#2](https://github.com/a-vogel/syno_photos/pull/2))
 - [Rename an album](wiki/Renaming-albums.md) within its parent folder with `rename`. The album ID and source paths stay the same. Use `rename --recover` to roll back an interrupted rename. Review sharing links and Photo Requests after renaming. ([#3](https://github.com/a-vogel/syno_photos/pull/3))
 - Set [`scheduler_task`](wiki/Scheduling.md#optional-scheduler-management) to let the script temporarily pause a DSM task during album creation, initialization, renaming and recovery. Scheduler management is off by default. Exit code 25 indicates a scheduler problem. ([#2](https://github.com/a-vogel/syno_photos/pull/2), [#3](https://github.com/a-vogel/syno_photos/pull/3))

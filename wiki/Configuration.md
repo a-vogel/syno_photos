@@ -42,7 +42,7 @@ The log file mode is not set by the script. Its mode when first created depends 
 
 ## Installation settings
 
-**The settings file is required for every command, including dry runs.** Copy the [syno_photos.json](../syno_photos.json) template to `custom/etc/syno_photos.json` on the **installation volume**. For example, an installation under `/volume2/custom/scripts/sbin/` reads `/volume2/custom/etc/syno_photos.json`. The script locates the file relative to the installed `_syno_photos` package. Outside the documented `scripts/sbin/_syno_photos` layout, supply `--config` explicitly.
+**All commands except [interactive setup](Installation.md#interactive-setup) require an existing settings file, including previews.** To configure the installation manually, copy the [syno_photos.json](../syno_photos.json) template to `custom/etc/syno_photos.json` on the **installation volume**. For example, an installation under `/volume2/custom/scripts/sbin/` reads `/volume2/custom/etc/syno_photos.json`. The script locates the file relative to the installed `_syno_photos` package. Outside the documented `scripts/sbin/_syno_photos` layout, supply `--config` explicitly.
 
 Edit the copy on the NAS to match your shares. The template uses `Projects` as the SMB share and `photo` as the Photos share. Keep private settings and album files outside the repository.
 
@@ -70,7 +70,7 @@ To select another location, pass `--config` before the command in every invocati
 /bin/python3 /volume1/custom/scripts/sbin/syno_photos.py --config /volume2/custom/etc/syno_photos.json check
 ```
 
-Missing, unreadable or invalid settings stop the command with exit code 22 before the application log opens. There are no built-in data paths. Check standard error for details.
+Missing, unreadable or invalid settings stop the command with exit code 22 before the application log opens. Only interactive setup suggests default paths. The main script always reads its settings from the file. Check standard error for details.
 
 Manifests record absolute source paths. Changing `volume_root` does not move files or update manifests. A mismatch stops validation.
 

@@ -4,13 +4,22 @@ Use `--dry-run` to inspect one step at a time. Review the paths, conflicts, copi
 
 | Stage | What to check |
 | --- | --- |
-| [Setup](Installation.md) | Administrative paths and both quarantine directories |
+| [Interactive setup](Installation.md#interactive-setup) | Proposed settings and directories for a new installation. No file is written and no final confirmation is required |
+| [Setup with existing settings](Installation.md) | Administrative paths and both quarantine directories |
 | [Create](Albums.md) | Proposed folders and JSON only. The media preview runs after you confirm creation in a real run |
 | Initialize | Initial copy plan for a new album without a manifest |
 | [Check](Synchronization.md) | Configuration and manifest consistency for initialized albums |
 | Sync | Changes across all initialized albums |
 | [Rename](Renaming-albums.md) | Select the album, enter a new folder name and review both paths |
 | [Rename recovery](Recovery.md#interrupted-rename) | With a pending rename journal, verify the original folder to restore |
+
+For a first installation without a settings file, use this preview. Run interactive setup again to apply your choices.
+
+```sh
+/bin/python3 -B /volume1/custom/scripts/sbin/setup_syno_photos.py --interactive --dry-run
+```
+
+With a settings file in place, preview the relevant step below.
 
 ```sh
 /bin/python3 -B /volume1/custom/scripts/sbin/setup_syno_photos.py --dry-run
@@ -29,6 +38,6 @@ For an existing album, preview a rename with the first command. Use the second c
 
 For `syno_photos.py`, the flag can go before or after the subcommand. Both scripts also accept the environment variable `DRY_RUN` (default `0`). Values such as `1`, `true`, `yes` and `on` enable previews. Unset the variable before applying changes.
 
-Previews still require root privileges and the [settings file](Configuration.md). The main script also requires the administrative directories and coordinates with other runs through the process lock. It writes diagnostics to the console and leaves media, configurations, manifests and the application log unchanged. A pending rename journal blocks sync with [exit code 40](Exit-codes.md). Other pending transactions can prevent a preview with code 43. See [recovery](Recovery.md) before retrying.
+All previews require root privileges. Only interactive setup can run without an existing [settings file](Configuration.md). The main script also requires the administrative directories and coordinates with other runs through the process lock. It writes diagnostics to the console and leaves media, configurations, manifests and the application log unchanged. A pending rename journal blocks sync with [exit code 40](Exit-codes.md). Other pending transactions can prevent a preview with code 43. See [recovery](Recovery.md) before retrying.
 
 [Wiki home](Home.md)

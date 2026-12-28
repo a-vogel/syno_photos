@@ -16,7 +16,7 @@ Source files take precedence over edits in Photos. **Deleting a file from a sour
 
 ## Getting started
 
-1. [Install the scripts](wiki/Installation.md) and edit a copy of [syno_photos.json](syno_photos.json) using the [configuration guide](wiki/Configuration.md).
+1. [Install the scripts](wiki/Installation.md). For a new installation, use [interactive setup](wiki/Installation.md#interactive-setup) to generate the settings or edit a copy of [syno_photos.json](syno_photos.json).
 2. [Preview changes](wiki/Dry-run.md) before running setup, initializing albums or synchronizing.
 3. [Create and initialize an album](wiki/Albums.md) in one interactive session, or adapt the [single-source](examples/single-source.json) or [multiple-source](examples/multiple-sources.json) example. Review the copy plan and Photos permissions before pressing Enter to initialize. Type `n` to defer. For existing installations, pause scheduled sync manually or enable [optional scheduler management](wiki/Scheduling.md#optional-scheduler-management).
 4. [Check and synchronize](wiki/Synchronization.md) manually before enabling [DSM Task Scheduler](wiki/Scheduling.md).

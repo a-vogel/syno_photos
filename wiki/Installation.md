@@ -14,15 +14,38 @@ Earlier DSM releases may ship a different Python version or lack required system
 
 ## Install the scripts
 
-1. Create the trusted script and settings directories shown in [Configuration and paths](Configuration.md). Keep them outside user-writable shares. Copy `syno_photos.py`, `setup_syno_photos.py` and the complete `_syno_photos/` package from the same release into `custom/scripts/sbin/`.
-2. Install and edit the required [installation settings](Configuration.md#installation-settings). Verify that `volume_root`, `project_root` and `photos_root` already exist and point to the intended data locations.
-3. Stop scheduled runs and wait for any active process to finish. As root, set `umask 077` in the shell before the first manual run. Repeat this in each new session so newly created logs are private. Then [preview setup](Dry-run.md) and review every path. Then run the command below with preview mode disabled.
+1. Create a trusted script directory outside user-writable shares. Copy `syno_photos.py`, `setup_syno_photos.py` and the complete `_syno_photos/` package from the same release into it. The examples use `/volume1/custom/scripts/sbin/`.
+2. Verify that the data volume, SMB project root and Photos root already exist. Stop scheduled runs and wait for any active process to finish. As root, set `umask 077` in each shell session.
+3. Choose one setup method below. [Preview setup](Dry-run.md) before applying changes.
+
+### Interactive setup
+
+For a new installation, run the following command without copying the JSON template first.
+
+```sh
+/bin/python3 -B /volume1/custom/scripts/sbin/setup_syno_photos.py --interactive
+```
+
+1. Press Enter to accept a value in brackets. The data volume defaults to `/volume1`. The suggested administrative base is `custom` on that volume. Change it if you keep settings and logs elsewhere.
+2. Enter both existing media roots relative to the data volume, for example `Projects` and `photo`. Setup does not create DSM shares.
+3. Review the settings filename and separate album, manifest, runtime and log paths. Keep them outside both media trees. The runtime directory must stay on the data volume. If the base is on a different volume, the runtime default is `custom/run` on the data volume.
+4. Leave the optional task name blank to manage scheduling manually. Entering the name of an existing idle root task enables [scheduler management](Scheduling.md#optional-scheduler-management) for later album operations. Setup only checks the task.
+5. Review the JSON and directory plan. Enter at `[y/N]` cancels. Type `y` to recheck the plan, create directories and save the settings. New administrative directories and the settings directory use `root:root` and `0700`. The settings file uses `0600`.
+6. Use the printed `create` command for your first album. Keep its `--config` argument, if present, for future manual and scheduled runs.
+
+With `--interactive`, an explicit `--config /absolute/path/to/syno_photos.json` selects the new file and skips the filename prompt. Setup refuses to overwrite an existing file. If setup stops before saving, check for directories already created before retrying.
+
+### Setup with existing settings
+
+For unattended setup or a repeat run, use your existing [installation settings](Configuration.md#installation-settings) or prepare a private copy of the JSON template. Omit `--interactive`.
 
 ```sh
 /bin/python3 -B /volume1/custom/scripts/sbin/setup_syno_photos.py
 ```
 
 For a custom settings path, pass the same `--config /absolute/path/to/syno_photos.json` to both scripts.
+
+### What setup creates
 
 Setup creates missing directories for album configurations, manifests, runtime data and the log file, plus the two [quarantine directories](#quarantine-directories). It verifies existing directories and leaves their permissions unchanged. You can repeat setup while idle. An existing journal, a nonempty quarantine or an unsafe path requires investigation. Preserve transaction data and resolve the cause before retrying.
 
@@ -39,6 +62,10 @@ Reflinks can cross shared folders on the same supported Btrfs volume. Atomic mov
 
 On DSM, creating a directory with mode `0700` alone can leave inherited SMB access in place. Setup explicitly sets permissions through the open directory descriptor and checks for `root:root`, mode `0700` and DSM Linux permissions without inherited ACLs. Keep both directories private and exclude them from album paths. A missing or unsafe quarantine stops the affected operation with exit code 42. Run setup for missing directories when no recovery is pending.
 
-**Shared Space visibility.** Synology Photos may show `.syno_photos_quarantine` and its subfolders even with mode `0700` and DSM Linux permissions. In an isolated test, both an administrator and a user with View access to the parent could open the folders. Neither saw the test image. This observation does not guarantee that quarantined media are inaccessible. See [test limitations](Development.md#shared-space-checks). Leave the installed directories in place and check visibility with your own user roles.
+### Visibility in Synology Photos
+
+In the tested setup, administrators consistently saw `.syno_photos_quarantine` as an empty folder in the Shared Space. You can ignore the empty folder. Leave it in place because the script uses it during synchronization and recovery.
+
+Users with **View** access to the parent folder may also see the quarantine folder even if you have not shared it with them directly. Check visibility with a regular user account. In an [isolated test](Development.md#shared-space-checks), both the administrator and the regular user could open the quarantine folder and its subfolder despite mode `0700`. Neither saw the test image, but the test did not establish why.
 
 [Wiki home](Home.md)
