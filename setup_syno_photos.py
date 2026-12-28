@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Provision administrative directories and the two permanent quarantine roots."""
 
+import json
 import logging
 import os
+import shlex
 import stat
 import sys
 from contextlib import ExitStack
+from pathlib import Path
 
-from _syno_photos import local_quarantine, settings
+from _syno_photos import local_quarantine, settings, setup_input
 from _syno_photos.cli import CommandParser
 from _syno_photos.common import (
     SynoPhotosError,
@@ -22,6 +25,7 @@ from _syno_photos.filesystem import (
     open_directory_nofollow,
     validate_data_volume,
 )
+from _syno_photos.interactive import ask
 
 
 def _check_private(fd, path):
@@ -118,7 +122,7 @@ def _plan_admin(paths):
 
 
 @failure_code(ExitCode.ERROR_DIRECTORY)
-def install(paths, dry_run):
+def _plan(paths, output=None):
     """Check all destinations before creating anything. Never repair existing paths."""
     settings.current = paths
     roots = tuple(dict.fromkeys((paths.project_root, paths.photos_root)))
@@ -130,15 +134,38 @@ def install(paths, dry_run):
             pending.append(base)
         else:
             logging.info("Verified quarantine: %s", base / local_quarantine.NAME)
+    identities = []
+    if output is not None:
+        setup_input.new_file(str(output))
+        _plan_directory(output.parent, missing, log_only=False)
+        for folder in (
+            *roots,
+            *settings.administrative_directories(paths),
+            output.parent,
+        ):
+            while folder in missing:
+                folder = folder.parent
+            info = folder.lstat()
+            identities.append((info.st_dev, info.st_ino))
+    return tuple(missing), tuple(pending), identities
+
+
+@failure_code(ExitCode.ERROR_DIRECTORY)
+def install(paths, dry_run, output=None, approved=None):
+    """Repeat preflight before applying a confirmed installation."""
+    plan = _plan(paths, output)
+    if approved is not None and approved != plan:
+        raise SynoPhotosError("Setup plan changed. Review it again.")
+    missing, pending, _ = plan
     for folder in missing:
         if dry_run:
-            logging.info("DRY RUN: would create %s", folder)
+            logging.info("DRY RUN: would create %s (root:root 0700)", folder)
         else:
             _create_private(folder)
     for base in pending:
         path = base / local_quarantine.NAME
         if dry_run:
-            logging.info("DRY RUN: would create and protect %s", path)
+            logging.info("DRY RUN: would create and protect %s (root:root 0700)", path)
         else:
             local_quarantine.provision(base, create=True)
             logging.info("Created and verified quarantine: %s", path)
@@ -146,10 +173,49 @@ def install(paths, dry_run):
         settings.validate_directories(paths)
         validate_data_volume(paths.run_dir)
 
+    return plan
+
+
+def _interactive(filename, dry_run):
+    logging.info("Interactive setup for a new installation")
+    try:
+        output, data = setup_input.collect(filename, _plan_directory)
+        paths = settings.parse_paths(data)
+        logging.info(
+            "Settings: %s (root:root 0600)\n%s",
+            output,
+            json.dumps(data, indent=2, ensure_ascii=False),
+        )
+        plan = install(paths, True, output)
+        if dry_run:
+            return
+        if ask("Proceed with installation? [y/N] ").lower() not in ("y", "yes"):
+            logging.info("Cancelled. No changes made.")
+            return
+        install(paths, False, output, plan)
+        _plan_directory(output.parent, {}, log_only=False)
+        setup_input.publish(output, data)
+    except ValueError as exc:
+        raise SynoPhotosError(str(exc), ExitCode.ERROR_CONFIG) from exc
+    command = [
+        "/bin/python3",
+        "-B",
+        str(Path(__file__).resolve().with_name("syno_photos.py")),
+    ]
+    if output != settings.DEFAULT_CONFIG:
+        command.extend(["--config", str(output)])
+    logging.info("Settings saved: %s", output)
+    logging.info("Next: %s", shlex.join(command + ["create"]))
+
 
 def main(argv=None):
     """Run setup with the same settings, dry-run convention and codes as the CLI."""
     parser = CommandParser(description=__doc__)
+    parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help="Create a new settings file without overwriting existing files.",
+    )
     parser.add_argument("--config", help="Path to syno_photos.json")
     parser.add_argument(
         "--dry-run", action="store_true", help="Only report planned changes"
@@ -159,7 +225,10 @@ def main(argv=None):
     dry_run = is_dry_run(args)
     try:
         require_root()
-        install(settings.load(args.config), dry_run)
+        if args.interactive:
+            _interactive(args.config, dry_run)
+        else:
+            install(settings.load(args.config), dry_run)
     except SynoPhotosError as exc:
         logging.error("ABORTED: %s", exc)
         return exc.code
