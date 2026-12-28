@@ -1,6 +1,6 @@
 # Safety and recovery
 
-- `create`, a new `init`, `check` and the preflight for a new `sync` reject identical or nested source, upload and Photos directories within and across albums.
+- `create`, a new `init`, `rename`, `check` and the preflight for a new `sync` reject identical or nested source, upload and Photos directories within and across albums.
 - Inventory stops with exit code 42 if it finds `.syno_photos_quarantine` or names beginning with `.syno_photos_quarantine_`, `.syno_photos_delete_` or `.syno_photos_replace_` inside a media tree. Preserve the entry until you have verified its origin and contents. Journal-based recovery for the two permanent quarantine directories remains available.
 - A new `sync` validates all configured albums and plans operations before changing media files.
 - Paths are checked against configured boundaries; symbolic links and invalid paths are rejected.
@@ -8,7 +8,24 @@
 - Files selected for deletion or replacement are quarantined first. Final cleanup happens after commit.
 - Manifest updates are transactional, and the previous version is retained as a backup.
 
-## Interrupted transactions
+## Interrupted rename
+
+Keep scheduled sync paused. If a [rename](Renaming-albums.md) fails during a change, the script attempts to restore the original state. A remaining rename journal blocks new work, including synchronization. Preserve the journal and both folder locations. Use the same installation settings as before.
+
+1. [Preview recovery](Dry-run.md). Check the album ID and original folder path.
+2. Run the following command as root and confirm with `y` to restore the original state.
+
+```sh
+/bin/python3 -B /volume1/custom/scripts/sbin/syno_photos.py rename --recover
+```
+
+Recovery checks the parent and folder identities and compares the metadata with the known versions. If both folder names exist, neither exists, or an unexpected change is detected, investigate before retrying. Do not overwrite a competing folder or delete the journal.
+
+A successful rollback restores the original folder name, configuration, manifest and prior backup state. Verify the [sync plan](Dry-run.md), [task state](Scheduling.md#optional-scheduler-management) and Photos sharing links. A task left disabled by a previous process requires manual reactivation. Rollback cannot guarantee that a Photo Request will work again.
+
+## Interrupted synchronization or initialization
+
+If you started initialization from `create`, use `init --album <id>` for recovery with the saved configuration ID. Keep the same installation settings.
 
 - A journal records transaction progress. An identifiable interrupted transaction is resumed. If the state cannot be resolved safely, rollback is attempted and the script exits with a non-zero status.
 - After an interrupted rollback (`rolling_back`), repeat the original `sync` or `init --album ...` command. The run only finishes recovery. Interrupted preparation (`prepared`) checks that original files and manifests are unchanged before discarding incomplete staging data. Both paths report warning 15 on successful recovery. Run the command again to start new work. See [preview limitations](Dry-run.md).

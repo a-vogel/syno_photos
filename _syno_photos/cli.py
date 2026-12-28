@@ -24,6 +24,8 @@ from .journal_store import (
 from .locks import (
     ProcessLock,
 )
+from .rename import rename_album
+from .scheduler_guard import SchedulerGuard
 from .workflows import (
     initialize_album,
     synchronize_all,
@@ -90,7 +92,9 @@ def build_parser():
         help="Show the initialization plan without making changes.",
     )
 
-    create = sub.add_parser("create", help="Interactively prepare an album.")
+    create = sub.add_parser(
+        "create", help="Create an album and optionally initialize it."
+    )
     create.add_argument(
         "--dry-run",
         action="store_true",
@@ -98,7 +102,32 @@ def build_parser():
         help="Preview directories and JSON without writing.",
     )
 
+    rename = sub.add_parser("rename", help="Rename a Photos folder in place.")
+    rename.add_argument("--album", help="Configuration filename without .json.")
+    rename.add_argument(
+        "--recover", action="store_true", help="Roll back an interrupted album rename."
+    )
+    rename.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Preview the rename or rollback without writing.",
+    )
+
     return parser
+
+
+def initialize_interactively(identifier):
+    """Protect standalone initialization and recovery with the scheduler guard."""
+    guard = SchedulerGuard()
+    try:
+        with guard.locked(ProcessLock) as proceed:
+            if proceed:
+                warn_stale_journal_temps()
+                initialize_album(identifier)
+                guard.finish(identifier)
+    finally:
+        guard.report()
 
 
 def main():
@@ -128,7 +157,11 @@ def main():
             settings.current.run_dir,
         )
         if args.command == "create":
-            create_album(dry_run)
+            create_album(dry_run, args.config)
+        elif args.command == "rename":
+            rename_album(args.album, dry_run, args.recover, args.config)
+        elif args.command == "init" and not dry_run:
+            initialize_interactively(args.album)
         else:
             with ProcessLock(dry_run=dry_run):
                 warn_stale_journal_temps()

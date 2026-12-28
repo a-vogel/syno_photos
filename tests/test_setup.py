@@ -14,7 +14,7 @@ from _syno_photos.common import SynoPhotosError
 from _syno_photos.exit_codes import ExitCode
 
 
-class SetupTests(unittest.TestCase):
+class SetupFixture(unittest.TestCase):
     """Exercise all directory operations without requiring DSM or elevated access."""
 
     def setUp(self):
@@ -48,10 +48,13 @@ class SetupTests(unittest.TestCase):
             patch.object(filesystem, "_mount", return_value=1),
             patch.object(local, "check_linux_mode"),
             patch.object(setup, "check_linux_mode"),
-            patch.object(os, "readlink", return_value="test"),
         ):
             mock.start()
             self.addCleanup(mock.stop)
+
+
+class SetupTests(SetupFixture):
+    """Check idempotence and rejection of unsafe installation paths."""
 
     def test_setup_and_repeat(self):
         """Install both roots and preserve existing directories on a second run."""
@@ -213,3 +216,150 @@ class SetupTests(unittest.TestCase):
                     }
                 ]
             )
+
+
+class InteractiveSetup(SetupFixture):
+    """Drive the setup entry point with disposable shares and no real DSM calls."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = self.paths.volume_root
+        self.base = self.root / "custom"
+        self.output = self.base / "etc/syno_photos.json"
+        self.project = self.paths.project_root
+        self.photos = self.paths.photos_root
+        self.answers = ["", "", "projects", "photo", "", "", "", "", "", ""]
+        for mock in (
+            patch.object(settings, "parse_volume", return_value=self.root),
+            patch.object(setup, "setup_console_logging"),
+            patch.dict(os.environ, DRY_RUN="0"),
+        ):
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def invoke(self, answers, *args):
+        """Use the same arguments and confirmation as an interactive user."""
+        with patch("builtins.input", side_effect=answers):
+            return setup.main(["--interactive", *args])
+
+    def test_create_settings(self):
+        """Defaults produce usable settings and repeatable unattended setup."""
+        self.assertEqual(self.invoke(self.answers + ["y"]), 0)
+        self.assertEqual(self.output.stat().st_mode & 0o777, 0o600)
+        paths = settings.load(self.output)
+        self.assertIsNone(paths.scheduler_task)
+        self.assertEqual(paths.run_dir, self.base / "run")
+        self.assertEqual(paths.log_file, self.base / "log/synology-photos.log")
+        self.assertFalse(paths.log_file.exists())
+        for folder in settings.administrative_directories(paths):
+            self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+        for root in (self.project, self.photos):
+            self.assertTrue((root / local.NAME).is_dir())
+        self.assertEqual(setup.main(["--config", str(self.output)]), 0)
+
+    def test_no_changes(self):
+        """Preview, default refusal and cancellation leave no installation."""
+        before = list(self.root.rglob("*"))
+        self.assertEqual(self.invoke(self.answers, "--dry-run"), 0)
+        with patch.dict(os.environ, DRY_RUN="1"):
+            self.assertEqual(self.invoke(self.answers), 0)
+        self.assertEqual(self.invoke(self.answers + [""]), 0)
+        with self.assertLogs(level="ERROR"):
+            self.assertEqual(self.invoke([EOFError()]), ExitCode.ERROR_ARGUMENTS)
+        self.assertEqual(before, list(self.root.rglob("*")))
+
+    def test_custom_paths(self):
+        """Retry invalid values, resolve defaults and only query the chosen task."""
+        base = self.root / "New setup"
+        output = self.root / "other/etc/private.json"
+        answers = [
+            "",
+            "relative",
+            str(base),
+            "../projects",
+            "projects",
+            "/photo",
+            "photo",
+            str(self.photos / "blocked"),
+            "",
+            str(base / "etc/syno_photos_albums"),
+            "",
+            "/run",
+            "",
+            "",
+            "Test task",
+            "yes",
+        ]
+        with patch("_syno_photos.scheduler.get_task") as get, patch(
+            "_syno_photos.scheduler.change"
+        ) as change:
+            self.assertEqual(self.invoke(answers, "--config", str(output)), 0)
+        get.assert_called_once_with("Test task")
+        change.assert_not_called()
+        paths = settings.load(output)
+        self.assertEqual(paths.scheduler_task, "Test task")
+        self.assertEqual(paths.run_dir, base / "run")
+        self.assertEqual(paths.manifest_dir, base / "etc/syno_photos_manifests")
+
+    def test_existing_settings(self):
+        """Refuse an explicit occupied destination before prompting."""
+        path = self.root / "existing.json"
+        path.write_bytes(b"keep")
+        with self.assertLogs(level="ERROR"):
+            self.assertEqual(
+                self.invoke([], "--config", str(path)), ExitCode.ERROR_CONFIG
+            )
+        self.assertEqual(path.read_bytes(), b"keep")
+        self.assertFalse(self.base.exists())
+
+    def test_confirmation_drift(self):
+        """Recheck the plan before creating any directories."""
+        answers = iter(self.answers)
+
+        def answer(prompt):
+            if "Proceed" in prompt:
+                self.base.mkdir(mode=0o700)
+                return "yes"
+            return next(answers)
+
+        with self.assertLogs(level="ERROR"):
+            self.assertEqual(self.invoke(answer), ExitCode.ERROR_DIRECTORY)
+        self.assertFalse(self.output.exists())
+        self.assertFalse((self.photos / local.NAME).exists())
+
+    def test_publish_race(self):
+        """An existing file at publication time always wins."""
+        link = os.link
+
+        def competing_link(source, destination, **kwargs):
+            self.output.write_bytes(b"keep")
+            link(source, destination, **kwargs)
+
+        with patch("os.link", competing_link), self.assertLogs(level="ERROR"):
+            self.assertEqual(
+                self.invoke(self.answers + ["yes"]), ExitCode.ERROR_FILESYSTEM
+            )
+        self.assertEqual(self.output.read_bytes(), b"keep")
+
+    def test_separate_base(self):
+        """Keep runtime data on the data volume with an external admin base."""
+        with tempfile.TemporaryDirectory() as external:
+            base = Path(external).resolve() / "custom"
+            answers = self.answers.copy()
+            answers[1] = str(base)
+            self.assertEqual(self.invoke(answers + ["yes"]), 0)
+            paths = settings.load(base / "etc/syno_photos.json")
+            self.assertEqual(paths.run_dir, self.root / "custom/run")
+            self.assertEqual(paths.album_config_dir, base / "etc/syno_photos_albums")
+            self.assertEqual(paths.log_file.parent, base / "log")
+
+    def test_existing_link(self):
+        """Reject dangling settings links without creating the target."""
+        link = self.root / "settings.json"
+        link.symlink_to(self.output)
+        with self.assertLogs(level="ERROR"):
+            self.assertEqual(
+                self.invoke([], "--config", str(link)), ExitCode.ERROR_CONFIG
+            )
+        self.assertTrue(link.is_symlink())
+        self.assertFalse(self.base.exists())

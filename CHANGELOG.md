@@ -1,5 +1,38 @@
 # Changelog
 
+For changes merged into `dev` since the latest release, see the [development changelog](https://github.com/a-vogel/syno_photos/blob/dev/CHANGELOG.md#unreleased).
+
+## Unreleased
+
+## 1.1.0 – 2026-12-28
+
+### Added
+
+- Run [interactive setup](wiki/Installation.md#interactive-setup) with `setup_syno_photos.py --interactive` to preview paths, create protected directories and save a new settings file. Existing settings are never overwritten. ([#5](https://github.com/a-vogel/syno_photos/pull/5))
+- [Rename an album](wiki/Renaming-albums.md) within its parent folder with `rename`. The album ID and source paths stay the same. Use `rename --recover` to roll back an interrupted rename. Review sharing links and Photo Requests after renaming. ([#3](https://github.com/a-vogel/syno_photos/pull/3))
+- Set [`scheduler_task`](wiki/Scheduling.md#optional-scheduler-management) to let the script temporarily pause a DSM task during album creation, initialization, renaming and recovery. Scheduler management is off by default. Exit code 25 indicates a scheduler problem. ([#2](https://github.com/a-vogel/syno_photos/pull/2), [#3](https://github.com/a-vogel/syno_photos/pull/3))
+
+### Changed
+
+- After creating an album, `create` now previews the [initial copy plan](wiki/Albums.md). Press Enter to initialize the album or type `n` to defer initialization. If the plan changes, the script asks for confirmation again. ([#2](https://github.com/a-vogel/syno_photos/pull/2))
+
+### Documentation
+
+- Clarify [which files can live on another volume](wiki/Configuration.md#which-paths-can-use-another-volume) and how album paths resolve. ([#6](https://github.com/a-vogel/syno_photos/pull/6))
+- Add a [command-line reference](wiki/Command-line-reference.md) covering both scripts, option placement and confirmation defaults. ([#6](https://github.com/a-vogel/syno_photos/pull/6))
+
+### Development
+
+- Guard `main` and `dev` against direct local commits with pre-commit. GitHub Actions now runs pre-commit alongside unit tests on pushes and pull requests. ([#1](https://github.com/a-vogel/syno_photos/pull/1))
+- Automate pre-commit hook updates through pull requests and keep the Black version used by `blacken-docs` in sync with the Black hook. ([#1](https://github.com/a-vogel/syno_photos/pull/1))
+- Extend unit and DSM integration tests to cover interactive initialization, rename collisions and recovery after process interruption. Unit tests also simulate scheduler failures. ([#2](https://github.com/a-vogel/syno_photos/pull/2), [#3](https://github.com/a-vogel/syno_photos/pull/3))
+
+### Validation
+
+All 173 unit tests passed on DSM 7.4.1-90080 Update 2 with Python 3.8.15 and Btrfs. Native DSM integration tests passed using isolated test data.
+
+Dry runs of the installed version and the 1.1.0 release candidate produced identical synchronization plans using the same production configurations and manifests. No configuration or manifest migration is required.
+
 ## 1.0.0 – 2026-12-25
 
 Initial public release of syno_photos for Synology DSM.

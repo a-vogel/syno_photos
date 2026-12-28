@@ -1,5 +1,7 @@
 # syno_photos
 
+**[GitHub Wiki](https://github.com/a-vogel/syno_photos/wiki)** · [Documentation for this checkout](wiki/Home.md)
+
 Synchronize files between SMB project folders and physical folders in Synology Photos on DSM. Each album combines one primary source with optional secondary sources. New files added in Photos flow back to the primary project's upload folder.
 
 Source files take precedence over edits in Photos. **Deleting a file from a source or the upload folder can delete its Photos copy.** Review the [synchronization rules](wiki/Synchronization.md) and keep independent backups. The script stages changes and records transaction progress for [recovery](wiki/Recovery.md).
@@ -14,15 +16,23 @@ Source files take precedence over edits in Photos. **Deleting a file from a sour
 
 ## Getting started
 
-1. [Install the scripts](wiki/Installation.md) and edit a copy of [syno_photos.json](syno_photos.json) using the [configuration guide](wiki/Configuration.md).
+1. [Install the scripts](wiki/Installation.md). For a new installation, use [interactive setup](wiki/Installation.md#interactive-setup) to generate the settings or edit a copy of [syno_photos.json](syno_photos.json).
 2. [Preview changes](wiki/Dry-run.md) before running setup, initializing albums or synchronizing.
-3. [Create an album](wiki/Albums.md) interactively or adapt the [single-source](examples/single-source.json) or [multiple-source](examples/multiple-sources.json) example. Initialize each new album once.
+3. [Create and initialize an album](wiki/Albums.md) in one interactive session, or adapt the [single-source](examples/single-source.json) or [multiple-source](examples/multiple-sources.json) example. Review the copy plan and Photos permissions before pressing Enter to initialize. Type `n` to defer. For existing installations, pause scheduled sync manually or enable [optional scheduler management](wiki/Scheduling.md#optional-scheduler-management).
 4. [Check and synchronize](wiki/Synchronization.md) manually before enabling [DSM Task Scheduler](wiki/Scheduling.md).
+
+## Album maintenance
+
+- [`rename`](wiki/Renaming-albums.md) changes a Photos folder name within its parent while keeping the album ID, sources and media intact. Review sharing links and Photo Requests afterward.
+- [`rename --recover`](wiki/Recovery.md#interrupted-rename) rolls back an interrupted rename using the transaction journal.
 
 ## Documentation and development
 
-The [wiki](wiki/Home.md) includes setup, operations, [exit codes](wiki/Exit-codes.md) and troubleshooting. See the [changelog](CHANGELOG.md) for release history.
+The [wiki](wiki/Home.md) covers [path and volume requirements](wiki/Configuration.md), [command-line syntax](wiki/Command-line-reference.md), [exit codes](wiki/Exit-codes.md) and troubleshooting.
 
-GitHub Actions runs the unit tests on pushes and pull requests. The [development guide](wiki/Development.md) covers local tests, pre-commit hooks and DSM integration tests.
+- [Changelog](CHANGELOG.md) covers published releases.
+- [Upcoming changes](https://github.com/a-vogel/syno_photos/blob/dev/CHANGELOG.md#unreleased) lists changes merged into `dev` for the next release.
+
+GitHub Actions runs unit tests and pre-commit checks in parallel on pushes and pull requests. The [development guide](wiki/Development.md) covers local tests, pre-commit hooks and DSM integration tests.
 
 [MIT license](LICENSE)

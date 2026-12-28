@@ -1,6 +1,33 @@
 # Configuration and paths
 
-Use [setup](Installation.md) to prepare the administrative directories. All `syno_photos.py` commands, including dry runs, require the album configuration, manifest, log and runtime directories to exist. Missing directories or symbolic links at those directory paths cause exit code 31. The examples below use the paths in the supplied template. Adjust them for your installation.
+## Which paths can use another volume?
+
+The scripts, installation settings, album configurations, manifests and log can all live outside the data volume. Keep them in trusted locations where ordinary users cannot replace files or directories. The project folders, Photos folders and runtime directory must share one Btrfs filesystem.
+
+| Location | How to choose it |
+| --- | --- |
+| Scripts and modules | Keep both entry scripts and the complete `_syno_photos` package together. The standard layout lets the scripts find the settings automatically. |
+| Installation settings | The standard location is `<base>/etc/syno_photos.json` for scripts in `<base>/scripts/sbin`. For another location, supply [`--config FILE`](Command-line-reference.md#syntax) on every invocation, including the scheduled task. |
+| Album configurations, manifests and log | Set `album_config_dir`, `manifest_dir` and `log_file` independently using absolute paths. Manifest backups stay alongside their manifests. Only the log directory can use the more permissive shared directory modes described below. |
+| Projects, Photos and runtime data | Set `project_root`, `photos_root` and `run_dir` relative to `volume_root`. The lock, journal and temporary transaction data follow `run_dir`. |
+| Quarantine directories | Setup creates a permanent `.syno_photos_quarantine` under each of `project_root` and `photos_root`. These locations are fixed. Reflinks can cross Btrfs subvolumes, but an atomic move into quarantine must stay within the same subvolume and mount. |
+
+## How album paths resolve
+
+With the [single-source example](../examples/single-source.json) and the template roots, the paths below are relative to `volume_root`.
+
+| Folder | Resolved path |
+| --- | --- |
+| Primary project | `Projects/Photography/Summer` |
+| Primary source | `Projects/Photography/Summer/Output` |
+| Upload destination | `Projects/Photography/Summer/Uploads` |
+| Photos target | `photo/Music/Summer of '69` |
+
+Each [secondary project](Albums.md#album-config-examples) also starts at `project_root`. Each source folder is relative to its own project. The upload folder is a direct child of the primary project. Only `photos_target` starts at `photos_root`.
+
+## Layout and permissions
+
+Use [setup](Installation.md) to prepare the administrative directories. All `syno_photos.py` commands, including dry runs, require the album configuration, manifest, log and runtime directories to exist. Missing directories or symbolic links at those directory paths cause exit code 31. The example shows recommended permissions for the supplied template.
 
 ```text
 /volume1/custom/                         root:root, 0700
@@ -20,21 +47,9 @@ Use [setup](Installation.md) to prepare the administrative directories. All `syn
 
 `*` The entry script can use mode `0755` if you want to execute it directly. Mode `0644` is sufficient when invoking it with `python3`, as in the examples above.
 
-The script and its configuration, manifest, log, and runtime files use these paths:
-
-| Purpose | Path | Owner and mode |
-|---|---|---|
-| Entry script | `/volume1/custom/scripts/sbin/syno_photos.py` | `root:root`, `0644` when invoked with `python3` |
-| Modules directory and files | `/volume1/custom/scripts/sbin/_syno_photos/` | Directory `0700`; Python files `0644` |
-| Installation settings | `/volume1/custom/etc/syno_photos.json` | `root:root`, `0600` |
-| Album configurations | `/volume1/custom/etc/syno_photos_albums/` | Directory `0700`; JSON files `0600` |
-| Manifests and backups | `/volume1/custom/etc/syno_photos_manifests/` | Directory `0700`; files `0600` |
-| Log file | `/volume1/custom/log/synology-photos.log` | Directory `0700` when created, shared directory allowed (see below). File `0600` recommended |
-| Runtime lock, journal, and transaction data | `/volume1/custom/run/` | Directory and transaction directories `0700`; files `0600` |
+Keep album JSON files, manifests, backups and logs private with mode `0600`. Setup enforces `root:root` and `0700` on the album configuration, manifest and runtime directories. Check the installation directory and script permissions yourself. The rename workflow also checks the existing album configuration and manifest before replacing them.
 
 The first regular run creates `syno_photos.flock` in `run_dir` with mode `0600`. Leave it in place between runs. Its presence does not indicate an active process. All invocations coordinate on the runtime directory while opening the lock file. A dry run before the first regular run holds the directory lock for its entire duration without creating a file. Later dry runs leave the existing lock file unchanged. Use the same runtime directory for every task managing the same albums.
-
-The table shows recommended deployment permissions. Setup enforces `root:root` and `0700` on the album, manifest and runtime directories. The script checks the owner and mode of the runtime directory and lock file, and checks the manifest directory and current manifest file. It does not check the modes of `/volume1/custom`, the script directories and files, existing album JSON files, or the log directory and file. The interactive `create` command requires a root-owned album configuration directory with mode `0700`.
 
 Setup accepts an existing root-owned log directory with full owner access, no group or other write bits and no special mode bits (for example `0700`, `0750` or `0755`). DSM must confirm Linux mode without DSM ACLs. Setup leaves the directory and other logs untouched. If the same directory holds album configurations, manifests or runtime data, the stricter `root:root` and `0700` requirements apply. New directories still use `0700`.
 
@@ -42,13 +57,13 @@ The log file mode is not set by the script. Its mode when first created depends 
 
 ## Installation settings
 
-**The settings file is required for every command, including dry runs.** Copy the [syno_photos.json](../syno_photos.json) template to `custom/etc/syno_photos.json` on the **installation volume**. For example, an installation under `/volume2/custom/scripts/sbin/` reads `/volume2/custom/etc/syno_photos.json`. The script locates the file relative to the installed `_syno_photos` package. Outside the documented `scripts/sbin/_syno_photos` layout, supply `--config` explicitly.
+**All commands except [interactive setup](Installation.md#interactive-setup) require an existing settings file, including previews.** To configure the installation manually, copy the [syno_photos.json](../syno_photos.json) template to `custom/etc/syno_photos.json` on the **installation volume**. For example, an installation under `/volume2/custom/scripts/sbin/` reads `/volume2/custom/etc/syno_photos.json`. The script locates the file relative to the installed `_syno_photos` package. Outside the documented `scripts/sbin/_syno_photos` layout, supply `--config` explicitly.
 
 Edit the copy on the NAS to match your shares. The template uses `Projects` as the SMB share and `photo` as the Photos share. Keep private settings and album files outside the repository.
 
 Keep the settings file outside the album configuration directory. Set its owner to `root:root` and its mode to `0600`. Use a regular file in a trusted directory. The script checks the file owner and mode and rejects symbolic links to the file.
 
-All seven keys are required. Paths must not contain `..` components.
+The seven path keys below are required. Paths must not contain `..` components.
 
 | Key | Path type | Purpose |
 | --- | --- | --- |
@@ -70,8 +85,19 @@ To select another location, pass `--config` before the command in every invocati
 /bin/python3 /volume1/custom/scripts/sbin/syno_photos.py --config /volume2/custom/etc/syno_photos.json check
 ```
 
-Missing, unreadable or invalid settings stop the command with exit code 22 before the application log opens. There are no built-in data paths. Check standard error for details.
+Missing, unreadable or invalid settings stop the command with exit code 22 before the application log opens. Only interactive setup suggests default paths. The main script always reads its settings from the file. Check standard error for details.
 
 Manifests record absolute source paths. Changing `volume_root` does not move files or update manifests. A mismatch stops validation.
+
+
+## Optional scheduler settings
+
+Leave `scheduler_task` at `null` or omit it to manage the schedule yourself. Once the [DSM task](Scheduling.md) exists, set this key to its exact, unique name to enable automatic management during `create`, `init`, `rename` and their recovery steps. Use a nonempty string without leading or trailing whitespace or control characters.
+
+For example, if the task is named `syno_photos`, set `"scheduler_task": "syno_photos"` in the settings file.
+
+Verify that the task runs the correct sync command before granting permission. The program identifies the task by name and DSM metadata without interpreting the script body.
+
+See [scheduler management and limitations](Scheduling.md#optional-scheduler-management) before enabling writes.
 
 [Wiki home](Home.md)

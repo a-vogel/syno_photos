@@ -1,0 +1,94 @@
+name: Update pre-commit hooks
+
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pre-commit-autoupdate
+  cancel-in-progress: false
+
+env:
+  UPDATE_BRANCH: maintenance/pre-commit-autoupdate
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      base: ${{ steps.update.outputs.base }}
+      config: ${{ steps.update.outputs.config }}
+    steps:
+      - name: Check for an existing update PR
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open -f base=dev -f head="$GITHUB_REPOSITORY_OWNER:$UPDATE_BRANCH" --jq length)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v6
+        if: steps.existing.outputs.count == '0'
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        if: steps.existing.outputs.count == '0'
+        with:
+          python-version: '3.12'
+      - name: Update revisions and synchronize Black
+        id: update
+        if: steps.existing.outputs.count == '0'
+        run: |
+          python -m pip install pre-commit
+          pre-commit autoupdate
+          python tools/sync_black_version.py
+          python tools/sync_black_version.py --check
+          pre-commit validate-config
+          git diff --check
+          if git diff --quiet -- .pre-commit-config.yaml; then
+            echo "All hooks are current."
+            exit 0
+          fi
+          git diff -- .pre-commit-config.yaml
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "config=$(base64 -w0 .pre-commit-config.yaml)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: prepare
+    if: needs.prepare.outputs.config != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: dev
+          fetch-depth: 0
+      - name: Publish only the configuration for manual review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ needs.prepare.outputs.base }}
+          CONFIG: ${{ needs.prepare.outputs.config }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$BASE_SHA"
+          git switch -c "$UPDATE_BRANCH"
+          printf '%s' "$CONFIG" | base64 --decode > .pre-commit-config.yaml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- .pre-commit-config.yaml
+          git diff --cached --check
+          git commit -m 'Update pre-commit hooks and synchronize Black'
+          git push origin "HEAD:refs/heads/$UPDATE_BRANCH"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pulls" \
+            -f head="$UPDATE_BRANCH" -f base=dev -f title='Update pre-commit hooks' \
+            -f body='Review the revision changes and the synchronized Black pin in Files changed. Approve the CI workflow runs if prompted. Check tests and pre-commit before merging manually.' \
+            --jq .html_url

@@ -8,7 +8,7 @@ The setup script and the main commands share these exit codes. Warnings allow pr
 | ---: | --- |
 | 0 | Success |
 | 10–19 | Warnings |
-| 20–29 | Command-line, permission, configuration and locking errors |
+| 20–29 | Command-line, permission, configuration, locking and scheduler errors |
 | 30–39 | Filesystem, data integrity and synchronization planning errors |
 | 40–49 | Journal, transaction, recovery and cleanup errors |
 | 90–99 | Other application errors and unexpected internal exceptions |
@@ -33,6 +33,7 @@ Only the codes listed below are currently assigned.
 | 22 | Installation settings or album configuration discovery or validation failed |
 | 23 | Requested album missing or ambiguous |
 | 24 | Could not acquire the process lock |
+| 25 | Configured scheduler task unavailable, running, still enabled or state change unverified. Check the task in DSM. |
 | 30 | Other filesystem or I/O failure |
 | 31 | Directory or path validation failed |
 | 32 | Manifest validation, loading or saving failed |
@@ -41,7 +42,7 @@ Only the codes listed below are currently assigned.
 | 35 | File integrity or operation validation failed |
 | 36 | Copy failed |
 | 37 | Deletion failed |
-| 40 | Invalid journal or journal I/O failure |
+| 40 | Invalid journal, journal I/O failure or pending transaction blocking a command. For a pending rename, follow [rename recovery](Recovery.md#interrupted-rename) |
 | 41 | Transaction failed |
 | 42 | Quarantine validation failed |
 | 43 | Recovery failed or could not proceed |

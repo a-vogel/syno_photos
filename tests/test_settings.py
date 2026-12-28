@@ -31,6 +31,31 @@ class SettingsTests(unittest.TestCase):
         with patch.object(settings, "DEFAULT_CONFIG", self.path):
             self.assertEqual(settings.load().project_root, Path("/volume1/Projects"))
 
+    def test_scheduler_settings(self):
+        """The name alone opts in. Legacy installations and null skip checks."""
+        self.assertIsNone(self.data.pop("scheduler_task"))
+        self.path.write_text(json.dumps(self.data))
+        self.assertEqual(settings.load(self.path), self.template)
+        self.data["scheduler_task"] = "Example"
+        self.path.write_text(json.dumps(self.data))
+        self.assertEqual(
+            settings.load(self.path), replace(self.template, scheduler_task="Example")
+        )
+
+    def test_invalid_scheduler(self):
+        """Reject invalid names and obsolete settings instead of ignoring them."""
+        for name in ("", " ", "A\nB", False, 1, [], {}):
+            self.data["scheduler_task"] = name
+            self.path.write_text(json.dumps(self.data))
+            with self.assertRaises(SynoPhotosError) as error:
+                settings.load(self.path)
+            self.assertEqual(error.exception.code, ExitCode.ERROR_CONFIG)
+        self.data.update(scheduler_task="Example", scheduler_manage=False)
+        self.path.write_text(json.dumps(self.data))
+        with self.assertRaises(SynoPhotosError) as error:
+            settings.load(self.path)
+        self.assertEqual(error.exception.code, ExitCode.ERROR_CONFIG)
+
     def test_unknown_layout(self):
         """An explicit file is required outside the installed layout."""
         self.assertIsNone(settings.default_config(self.root / "settings.py"))

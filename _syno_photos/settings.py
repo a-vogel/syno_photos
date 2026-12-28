@@ -25,8 +25,8 @@ VOLUME_PATHS = ("project_root", "photos_root", "run_dir")
 
 
 @dataclass(frozen=True)
-class Paths:
-    """Resolved installation paths from the required settings file."""
+class Paths:  # pylint: disable=too-many-instance-attributes
+    """Installation paths and optional task settings from the same JSON file."""
 
     volume_root: Path
     project_root: Path
@@ -35,6 +35,7 @@ class Paths:
     manifest_dir: Path
     run_dir: Path
     log_file: Path
+    scheduler_task: Optional[str] = None
 
     @property
     def lock_file(self):
@@ -60,15 +61,36 @@ def _unique_keys(pairs):
     return result
 
 
-def _parse_paths(data):
+def _scheduler_options(data):
+    task = data.pop("scheduler_task", None)
+    if task is not None and (
+        not isinstance(task, str)
+        or not task
+        or task != task.strip()
+        or not task.isprintable()
+    ):
+        raise ValueError("scheduler_task must be a nonempty task name or null")
+    return {"scheduler_task": task}
+
+
+def parse_volume(volume):
+    """Validate a DSM volume name before resolving relative settings."""
+    if not isinstance(volume, str) or not re.fullmatch(r"/volume[1-9][0-9]*", volume):
+        raise ValueError("volume_root must be /volume followed by a positive integer")
+    return Path(volume)
+
+
+def parse_paths(data):
+    """Validate settings from a file or interactive setup."""
+
     if not isinstance(data, dict):
         raise ValueError("expected a JSON object")
-    keys = {field.name for field in fields(Paths)}
+    data = data.copy()
+    options = _scheduler_options(data)
+    keys = {field.name for field in fields(Paths)} - options.keys()
     if keys != data.keys():
         raise ValueError(f"missing or unknown keys: {sorted(keys ^ data.keys())}")
-    volume = data["volume_root"]
-    if not isinstance(volume, str) or not re.fullmatch(r"/volume[1-9][0-9]*", volume):
-        raise ValueError("volume_root must be a DSM volume such as /volume1")
+    volume = parse_volume(data["volume_root"])
     values = {}
     for key, value in data.items():
         if not isinstance(value, str) or any(c in value for c in "\0\r\n"):
@@ -83,7 +105,7 @@ def _parse_paths(data):
         elif path.anchor != "/":
             raise ValueError(f"{key} must be absolute")
         values[key] = path
-    return Paths(**values)
+    return Paths(**values, **options)
 
 
 def load(filename=None):
@@ -104,7 +126,7 @@ def load(filename=None):
                 or stat.S_IMODE(info.st_mode) != 0o600
             ):
                 raise ValueError("expected a root-owned regular file with mode 0600")
-            paths = _parse_paths(json.load(handle, object_pairs_hook=_unique_keys))
+            paths = parse_paths(json.load(handle, object_pairs_hook=_unique_keys))
             if path.absolute().parent == paths.album_config_dir:
                 raise ValueError(
                     "keep settings outside the album configuration directory"
