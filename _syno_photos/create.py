@@ -8,32 +8,22 @@ import stat
 import sys
 import tempfile
 import unicodedata
-from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from . import config, settings
 from . import filesystem as fs
 from .common import VERSION, SynoPhotosError, failure_code
 from .exit_codes import ExitCode
+from .interactive import ask, exclusive
 from .journal_store import warn_stale_journal_temps
-from .locks import LockBusy, ProcessLock
 from .scheduler_guard import SchedulerGuard
 from .workflows import review_initialization
-
-
-def _ask(label, default=""):
-    try:
-        return input(label).strip() or default
-    except (KeyboardInterrupt, EOFError) as exc:
-        raise SynoPhotosError(
-            "Album creation cancelled.", ExitCode.ERROR_ARGUMENTS
-        ) from exc
 
 
 def _field(label, validate, default=""):
     prompt = f"{label} [{default}]: " if default else f"{label}: "
     while True:
-        value = _ask(prompt, default)
+        value = ask(prompt, default)
         try:
             validate(value)
             return value
@@ -168,21 +158,6 @@ def _collect():
     }
 
 
-@contextmanager
-def _exclusive(preview):
-    with ExitStack() as stack:
-        while True:
-            try:
-                stack.enter_context(ProcessLock(dry_run=preview))
-                break
-            except LockBusy:
-                _ask(
-                    "Another syno_photos process holds the lock. "
-                    "Press Enter to retry or Ctrl+C to cancel. "
-                )
-        yield
-
-
 def _candidate(data):
     name = config.validate_album_metadata(data)
     primary = config.validate_source(data["primary"], "primary")
@@ -254,7 +229,7 @@ def create_album(dry_run, config_file=None):
     path = settings.current.album_config_dir / (identifier + ".json")
     content = json.dumps(data, ensure_ascii=False, indent=2)
     guard = SchedulerGuard()
-    with _exclusive(True):
+    with exclusive(True):
         warn_stale_journal_temps()
         plan = _plan(path, data)
         prompt = None if dry_run else guard.creation_prompt()
@@ -263,11 +238,11 @@ def create_album(dry_run, config_file=None):
     logging.info("New configuration %s\n%s", path, content)
     if prompt is None:
         return
-    if _ask(prompt).lower() not in ("y", "yes"):
+    if ask(prompt).lower() not in ("y", "yes"):
         logging.info("Cancelled. No album changes made.")
         return
     try:
-        with guard.locked(lambda: _exclusive(False)) as proceed:
+        with guard.locked(lambda: exclusive(False)) as proceed:
             if not proceed:
                 return
             _save_album(path, data, plan, content, guard)
@@ -298,7 +273,7 @@ def _confirm_initialization(identifier, preview, config_file, guard):
     while preview is not None:
         logging.info("Review folder permissions in Synology Photos before proceeding.")
         try:
-            if _ask("Initialize this album now? [Y/n] ", "yes").lower() not in (
+            if ask("Initialize this album now? [Y/n] ", "yes").lower() not in (
                 "y",
                 "yes",
             ):
@@ -314,7 +289,7 @@ def _confirm_initialization(identifier, preview, config_file, guard):
                     shlex.join(command),
                 )
                 return
-            with guard.locked(lambda: _exclusive(False)) as proceed:
+            with guard.locked(lambda: exclusive(False)) as proceed:
                 if not proceed:
                     return
                 preview = review_initialization(identifier, approved=preview)
