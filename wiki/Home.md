@@ -1,7 +1,7 @@
 # syno_photos guide
 
 1. [Check requirements and copy the scripts](Installation.md).
-2. [Configure paths and permissions](Configuration.md) and save the settings file.
+2. Review [paths and permissions](Configuration.md). Choose [interactive setup](Installation.md#interactive-setup) or prepare the settings file manually.
 3. [Preview changes](Dry-run.md), then [run setup](Installation.md#install-the-scripts).
 4. [Create and initialize an album](Albums.md) using *Summer of '69* or the multiple-source example.
 5. [Review the synchronization rules](Synchronization.md) and verify a manual run.
