@@ -1,5 +1,7 @@
 # syno_photos
 
+**[GitHub Wiki](https://github.com/a-vogel/syno_photos/wiki)** · [Documentation for this checkout](wiki/Home.md)
+
 Synchronize files between SMB project folders and physical folders in Synology Photos on DSM. Each album combines one primary source with optional secondary sources. New files added in Photos flow back to the primary project's upload folder.
 
 Source files take precedence over edits in Photos. **Deleting a file from a source or the upload folder can delete its Photos copy.** Review the [synchronization rules](wiki/Synchronization.md) and keep independent backups. The script stages changes and records transaction progress for [recovery](wiki/Recovery.md).
@@ -18,6 +20,11 @@ Source files take precedence over edits in Photos. **Deleting a file from a sour
 2. [Preview changes](wiki/Dry-run.md) before running setup, initializing albums or synchronizing.
 3. [Create and initialize an album](wiki/Albums.md) in one interactive session, or adapt the [single-source](examples/single-source.json) or [multiple-source](examples/multiple-sources.json) example. Review the copy plan and Photos permissions before pressing Enter to initialize. Type `n` to defer. For existing installations, pause scheduled sync manually or enable [optional scheduler management](wiki/Scheduling.md#optional-scheduler-management).
 4. [Check and synchronize](wiki/Synchronization.md) manually before enabling [DSM Task Scheduler](wiki/Scheduling.md).
+
+## Album maintenance
+
+- [`rename`](wiki/Renaming-albums.md) changes a Photos folder name within its parent while keeping the album ID, sources and media intact. Review sharing links and Photo Requests afterward.
+- [`rename --recover`](wiki/Recovery.md#interrupted-rename) rolls back an interrupted rename using the transaction journal.
 
 ## Documentation and development
 

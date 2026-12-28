@@ -9,6 +9,7 @@
 
 ## Operations
 
+- [Rename an album](Renaming-albums.md) and review permissions and sharing links.
 - [Scheduling and logging](Scheduling.md) — configure DSM notifications and log rotation.
 - [Exit codes](Exit-codes.md) — interpret warnings and failures.
 - [Safety and recovery](Recovery.md) — handle interrupted transactions, rollback and cleanup.

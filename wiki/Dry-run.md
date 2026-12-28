@@ -9,6 +9,8 @@ Use `--dry-run` to inspect one step at a time. Review the paths, conflicts, copi
 | Initialize | Initial copy plan for a new album without a manifest |
 | [Check](Synchronization.md) | Configuration and manifest consistency for initialized albums |
 | Sync | Changes across all initialized albums |
+| [Rename](Renaming-albums.md) | Select the album, enter a new folder name and review both paths |
+| [Rename recovery](Recovery.md#interrupted-rename) | With a pending rename journal, verify the original folder to restore |
 
 ```sh
 /bin/python3 -B /volume1/custom/scripts/sbin/setup_syno_photos.py --dry-run
@@ -18,8 +20,15 @@ Use `--dry-run` to inspect one step at a time. Review the paths, conflicts, copi
 /bin/python3 -B /volume1/custom/scripts/sbin/syno_photos.py sync --dry-run
 ```
 
+For an existing album, preview a rename with the first command. Use the second command only if a rename was interrupted. Neither preview pauses a scheduled task or asks for confirmation.
+
+```sh
+/bin/python3 -B /volume1/custom/scripts/sbin/syno_photos.py rename --album Summerof69 --dry-run
+/bin/python3 -B /volume1/custom/scripts/sbin/syno_photos.py rename --recover --dry-run
+```
+
 For `syno_photos.py`, the flag can go before or after the subcommand. Both scripts also accept the environment variable `DRY_RUN` (default `0`). Values such as `1`, `true`, `yes` and `on` enable previews. Unset the variable before applying changes.
 
-Previews still require root privileges and the [settings file](Configuration.md). The main script also requires the administrative directories and coordinates with other runs through the process lock. It writes diagnostics to the console and leaves media, configurations, manifests and the application log unchanged. A pending transaction can prevent a preview with [exit code 43](Exit-codes.md). See [recovery](Recovery.md) before retrying.
+Previews still require root privileges and the [settings file](Configuration.md). The main script also requires the administrative directories and coordinates with other runs through the process lock. It writes diagnostics to the console and leaves media, configurations, manifests and the application log unchanged. A pending rename journal blocks sync with [exit code 40](Exit-codes.md). Other pending transactions can prevent a preview with code 43. See [recovery](Recovery.md) before retrying.
 
 [Wiki home](Home.md)

@@ -42,7 +42,7 @@ Only the codes listed below are currently assigned.
 | 35 | File integrity or operation validation failed |
 | 36 | Copy failed |
 | 37 | Deletion failed |
-| 40 | Invalid journal or journal I/O failure |
+| 40 | Invalid journal, journal I/O failure or pending transaction blocking a command. For a pending rename, follow [rename recovery](Recovery.md#interrupted-rename) |
 | 41 | Transaction failed |
 | 42 | Quarantine validation failed |
 | 43 | Recovery failed or could not proceed |
