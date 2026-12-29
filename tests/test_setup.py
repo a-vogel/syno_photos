@@ -242,6 +242,13 @@ class InteractiveSetup(SetupFixture):
         with patch("builtins.input", side_effect=answers):
             return setup.main(["--interactive", *args])
 
+    def test_quoted_log_path(self):
+        """Retry a shell-quoted path and accept the same path without quotes."""
+        log = self.base / "My Logs" / "Photos log"
+        self.answers[8:9] = [f"'{log}'", "", str(log)]
+        self.assertEqual(self.invoke(self.answers + ["y"]), 0)
+        self.assertEqual(settings.load(self.output).log_file, log)
+
     def test_create_settings(self):
         """Defaults produce usable settings and repeatable unattended setup."""
         self.assertEqual(self.invoke(self.answers + ["y"]), 0)

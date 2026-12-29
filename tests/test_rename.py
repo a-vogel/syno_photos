@@ -76,6 +76,17 @@ class RenameTests(AlbumFixture):
         with patch("builtins.input", side_effect=answers):
             rename.rename_album("id", preview, recover, None)
 
+    def test_surrounding_quotes(self):
+        """Retry accidental quotes and keep intentional ones on confirmation."""
+        name = "Summer of '69"
+        self.run_rename(f'"{name}"', "", name, "yes")
+        self.assertTrue(self.target.with_name(name).is_dir())
+        self.assertEqual(config.load_config(self.album)["name"], name)
+
+        name = "'A title'"
+        self.run_rename(name, "y", "yes")
+        self.assertTrue(self.target.with_name(name).is_dir())
+
     def test_preview_cancel(self):
         """Neither preview nor default refusal publishes metadata."""
         self.run_rename("New", preview=True)

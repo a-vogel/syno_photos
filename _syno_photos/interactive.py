@@ -15,6 +15,19 @@ def ask(label, default=""):
         raise SynoPhotosError("Operation cancelled.", ExitCode.ERROR_ARGUMENTS) from exc
 
 
+def ask_name(label, default=""):
+    """Keep literal surrounding quotes only when explicitly requested."""
+    while True:
+        value = ask(label, default)
+        if len(value) < 2 or value[0] not in ("'", '"') or value[-1] != value[0]:
+            return value
+        if ask(
+            "Spaces need no quotes here. Keep the surrounding quotes "
+            "as part of the name? [y/N] "
+        ).lower() in ("y", "yes"):
+            return value
+
+
 @contextmanager
 def exclusive(preview):
     """Let the user retry a busy lock without repeating the preview."""

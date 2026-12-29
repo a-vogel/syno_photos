@@ -10,13 +10,13 @@ from . import local_quarantine, scheduler, settings
 from .common import SynoPhotosError, failure_code
 from .exit_codes import ExitCode
 from .filesystem import check_no_symlinks, open_directory_nofollow, validate_data_volume
-from .interactive import ask
+from .interactive import ask_name
 
 
 def _field(label, default, validate):
     prompt = f"{label} [{default}]: " if default else f"{label} (Enter to skip): "
     while True:
-        value = ask(prompt, str(default))
+        value = ask_name(prompt, str(default))
         try:
             return validate(value)
         except (ValueError, SynoPhotosError, OSError) as exc:
