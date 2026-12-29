@@ -1,5 +1,6 @@
 """Exercise the CLI in isolated processes without touching DSM data."""
 
+import fcntl
 import json
 import subprocess
 import sys
@@ -88,6 +89,28 @@ cli.validate_all_configs = check
         self.assertIn("after rotation", current)
         self.assertNotIn("before rotation", current)
         self.assertEqual(archived + current, result.stdout)
+
+    def test_external_lock_contention(self):
+        """A maintenance lock blocks sync without changing the saved PID."""
+        lock = self.directory / "syno_photos.flock"
+        lock.write_text("1234")
+        lock.chmod(0o600)
+        with lock.open("rb") as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = self.invoke(
+                """
+from _syno_photos import locks
+locks.ROOT_UID = os.geteuid()
+cli.ProcessLock = locks.ProcessLock
+""",
+                "sync",
+                quiet=True,
+            )
+        self.assertEqual(result.returncode, 24, result.stderr)
+        message = "The process lock is held by another operation."
+        self.assertIn(message, result.stderr)
+        self.assertIn(message, self.log.read_text())
+        self.assertEqual(lock.read_text(), "1234")
 
     def test_upload_is_info(self):
         """Keep routine copies out of email."""
