@@ -2,6 +2,7 @@
 
 import logging
 import os
+import shlex
 from pathlib import Path
 
 from . import local_quarantine as local
@@ -90,10 +91,12 @@ def _reject_initialize_journal(journal):
         and journal["state"] not in ("complete", "rolled_back")
         and journal.get("workflow") == "initialize"
     ):
+        identifier = journal.get("initialization_album_id")
+        if not isinstance(identifier, str) or not identifier:
+            raise SynoPhotosError("Interrupted initialization has no album ID.")
+        command = shlex.join(["init", "--album", identifier])
         raise SynoPhotosError(
-            "An interrupted album initialization must be resumed with "
-            f"init --album "
-            f"{journal.get('initialization_album_id', '<unknown>')}."
+            f"An interrupted album initialization must be resumed with {command}"
         )
 
 

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import shlex
 import stat
 import tempfile
 import unittest
@@ -357,6 +358,26 @@ class InterruptedRollbackTests(RollbackFixture):
         self.assertEqual(self.manifest.read_bytes(), self.OLD)
         workflows.synchronize_all()
         self.assertFalse(self.transaction.exists())
+
+    def test_recovery_command_quoting(self):
+        """The recovery hint must pass the original ID as one shell argument."""
+        identifier = "Summer of '69"
+        self.journal.update(workflow="initialize", initialization_album_id=identifier)
+        journal_store.write_sync_journal(self.journal)
+        with self.assertRaises(SynoPhotosError) as error:
+            workflows.synchronize_all()
+        self.assertEqual(error.exception.code, ExitCode.ERROR_JOURNAL)
+        command = str(error.exception).split("resumed with ", 1)[1]
+        self.assertEqual(shlex.split(command), ["init", "--album", identifier])
+
+    def test_missing_recovery_id(self):
+        """Do not suggest a shell command with an unusable placeholder."""
+        self.journal.update(workflow="initialize", initialization_album_id=None)
+        journal_store.write_sync_journal(self.journal)
+        with self.assertRaises(SynoPhotosError) as error:
+            workflows.synchronize_all()
+        self.assertEqual(error.exception.code, ExitCode.ERROR_JOURNAL)
+        self.assertNotIn("--album", str(error.exception))
 
     def test_partial_init_dry_run(self):
         """Never resume or apply a different album's transaction."""
