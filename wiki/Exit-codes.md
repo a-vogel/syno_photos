@@ -32,7 +32,7 @@ Only the codes listed below are currently assigned.
 | 21 | Root privileges required |
 | 22 | Installation settings or album configuration discovery or validation failed |
 | 23 | Requested album missing or ambiguous |
-| 24 | Could not acquire the process lock |
+| 24 | Could not acquire the process lock. Another run or [external log rotation](Scheduling.md#external-log-rotation) may hold it. |
 | 25 | Configured scheduler task unavailable, running, still enabled or state change unverified. Check the task in DSM. |
 | 30 | Other filesystem or I/O failure |
 | 31 | Directory or path validation failed |

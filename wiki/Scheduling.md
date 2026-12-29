@@ -50,7 +50,13 @@ Console output is split by severity. Informational messages, including `UPLOAD C
 2025-01-01 03:00:02,000 ERROR ABORTED: Album configuration not found: Summerof69
 ```
 
-**Log rotation is not handled by `syno_photos.py`.** Rotation and retention are managed independently by the configured system task or a separate log-rotation script.
+### External log rotation
+
+Use a separate system task to rotate and retain logs. Rename the active file and create a replacement at the configured path with owner `root:root` and mode `0600`. Python's `WatchedFileHandler` checks the device and inode before each write and reopens the file when it detects a replacement. A single run can span two log files. Copying and truncating a file in place does not change its identity.
+
+To avoid rotating during synchronization, have the rotation task acquire a nonblocking exclusive `flock` on the existing `syno_photos.flock` in `run_dir`. Open it without truncating it. Leave the file and its PID intact. If busy, skip this log and continue with other logs. Hold the lock through the rename and creation of the replacement, then release it before compression.
+
+Schedule rotation away from sync start times. A `sync` that starts while maintenance holds the lock exits with [code 24](Exit-codes.md). The lock protects synchronization, but startup, shutdown and interactive prompts can log outside it. A rotation between the handler's check and write can still send a message to the previous file.
 
 See [exit codes](Exit-codes.md) for warning and failure categories.
 

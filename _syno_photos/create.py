@@ -14,7 +14,7 @@ from . import config, settings
 from . import filesystem as fs
 from .common import VERSION, SynoPhotosError, failure_code
 from .exit_codes import ExitCode
-from .interactive import ask, exclusive
+from .interactive import ask, ask_name, exclusive
 from .journal_store import warn_stale_journal_temps
 from .scheduler_guard import SchedulerGuard
 from .workflows import review_initialization
@@ -23,7 +23,7 @@ from .workflows import review_initialization
 def _field(label, validate, default=""):
     prompt = f"{label} [{default}]: " if default else f"{label}: "
     while True:
-        value = ask(prompt, default)
+        value = ask_name(prompt, default)
         try:
             validate(value)
             return value

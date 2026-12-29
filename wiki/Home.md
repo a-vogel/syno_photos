@@ -1,5 +1,7 @@
 # syno_photos guide
 
+This guide covers physical folders in the Synology Photos [Shared Space](Configuration.md#supported-synology-photos-spaces) only.
+
 1. [Check requirements and copy the scripts](Installation.md).
 2. Review [paths and permissions](Configuration.md). Choose [interactive setup](Installation.md#interactive-setup) or prepare the settings file manually.
 3. [Preview changes](Dry-run.md), then [run setup](Installation.md#install-the-scripts).
@@ -9,7 +11,7 @@
 
 ## Reference
 
-- [Command-line syntax, verbs and options](Command-line-reference.md)
+- [Command line reference](Command-line-reference.md) — syntax, verbs, options and quoting.
 - [Which paths can use another volume?](Configuration.md#which-paths-can-use-another-volume)
 
 ## Operations
@@ -21,4 +23,4 @@
 
 ## Contributors
 
-[Development and testing](Development.md) covers pre-commit, GitHub Actions and isolated DSM tests.
+[Development and testing](Development.md) covers pre-commit, GitHub Actions, [CodeQL scanning](Development.md#code-scanning-with-codeql) and isolated DSM tests.

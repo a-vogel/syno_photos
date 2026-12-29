@@ -8,7 +8,7 @@ from . import config, settings
 from . import rename_transaction as transaction
 from .common import SynoPhotosError
 from .exit_codes import ExitCode
-from .interactive import ask, exclusive
+from .interactive import ask, ask_name, exclusive
 from .journal_store import load_sync_journal, warn_stale_journal_temps
 from .scheduler_guard import SchedulerGuard
 
@@ -39,7 +39,7 @@ def _preview(identifier, recover):
             return transaction.pending(identifier)
     album = _select(identifier)
     print(f"Current Photos folder: {album['target']}")
-    name = ask("New Photos folder name: ")
+    name = ask_name("New Photos folder name: ")
     with exclusive(True):
         return transaction.prepare(album, name)
 
