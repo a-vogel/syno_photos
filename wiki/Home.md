@@ -1,5 +1,7 @@
 # syno_photos guide
 
+This guide covers physical folders in the Synology Photos [Shared Space](Configuration.md#supported-synology-photos-spaces) only.
+
 1. [Check requirements and copy the scripts](Installation.md).
 2. Review [paths and permissions](Configuration.md). Choose [interactive setup](Installation.md#interactive-setup) or prepare the settings file manually.
 3. [Preview changes](Dry-run.md), then [run setup](Installation.md#install-the-scripts).

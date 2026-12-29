@@ -1,5 +1,20 @@
 # Configuration and paths
 
+## Supported Synology Photos spaces
+
+Use **Shared Space → Folder View** in Synology Photos to locate the physical folder you want to synchronize. Synology calls the shared folder `/photo`. For example, if DSM stores it at `/volume2/photo`, set `volume_root` to `/volume2` and `photos_root` to `photo`.
+
+| Storage layout | Supported? |
+| --- | --- |
+| Projects, Shared Space targets and runtime data on the same Btrfs volume | Yes, even when the shares use different subvolumes |
+| The same layout with user homes on another volume | Yes, the location of user homes is independent |
+| Projects and Shared Space targets on different volumes | No, synchronization requires reflinks on one filesystem |
+| Personal Space as a target, even on the project volume | No, only Shared Space folders are supported |
+
+Personal Space uses each user's `/home/Photos` directory. Do not point `photos_root` at a user's home directory or the `homes` share. The script validates filesystem paths and cannot tell which space Synology Photos displays.
+
+See Synology's [Manage Photos](https://kb.synology.com/en-au/DSM/help/SynologyPhotos/managing_photos?version=7) and [User Home Service](https://kb.synology.com/en-br/DSM/tutorial/user_enable_home_service) guides.
+
 ## Which paths can use another volume?
 
 The scripts, installation settings, album configurations, manifests and log can all live outside the data volume. Keep them in trusted locations where ordinary users cannot replace files or directories. The project folders, Photos folders and runtime directory must share one Btrfs filesystem.

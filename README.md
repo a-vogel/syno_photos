@@ -1,8 +1,10 @@
 # syno_photos
 
-**[GitHub Wiki](https://github.com/a-vogel/syno_photos/wiki)** · [Documentation for this checkout](wiki/Home.md)
+**[GitHub Wiki](https://github.com/a-vogel/syno_photos/wiki)** · [Documentation for this version](wiki/Home.md)
 
-Synchronize files between SMB project folders and physical folders in Synology Photos on DSM. Each album combines one primary source with optional secondary sources. New files added in Photos flow back to the primary project's upload folder.
+Synchronize files between SMB project folders and physical folders in the **Shared Space** of Synology Photos on DSM. Each album combines one primary source with optional secondary sources. New files added to a configured Photos folder flow back to the primary project's upload folder.
+
+**Scope:** Personal Spaces and virtual albums are unsupported. See [supported storage layouts](wiki/Configuration.md#supported-synology-photos-spaces).
 
 Source files take precedence over edits in Photos. **Deleting a file from a source or the upload folder can delete its Photos copy.** Review the [synchronization rules](wiki/Synchronization.md) and keep independent backups. The script stages changes and records transaction progress for [recovery](wiki/Recovery.md).
 
@@ -11,6 +13,7 @@ Source files take precedence over edits in Photos. **Deleting a file from a sour
 **Tested on Synology DSM 7.4** (7.4.1-90080 Update 2, x86_64) with Python 3.8.15. Compatibility with earlier DSM releases is unverified. See [installation requirements](wiki/Installation.md#requirements) for details.
 
 - Synology DSM with Python 3, root access and `/usr/syno/bin/synoacltool`.
+- Synology Photos with Shared Space enabled and an existing `photo` shared folder.
 - One Btrfs volume for source, upload, Photos and runtime directories. Copies use reflinks (`FICLONE`) and initially share data blocks. There is no ordinary copy fallback.
 - Existing project and Photos roots, plus the source folders you want to synchronize.
 
