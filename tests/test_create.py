@@ -125,6 +125,12 @@ class InitializationTests(AlbumFixture):
         )
         self.assertEqual(execute.call_args.args[2]["files"], {})
 
+    def test_quoted_album_id(self):
+        """Retry only the ID and preserve spaces in the replacement."""
+        self.answers[1:2] = ['"My Album"', "n", "My Album"]
+        self.invoke("yes", "no")
+        self.assertTrue((self.paths.album_config_dir / "My Album.json").is_file())
+
     def test_deferred(self):
         """Retain the settings path when explicitly deferring initialization."""
         with patch(

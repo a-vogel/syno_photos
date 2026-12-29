@@ -4,8 +4,13 @@ For changes merged into `dev` since the latest release, see the [development cha
 
 ## Unreleased
 
+### Changed
+
+- Interactive setup, `create` and `rename` now ask before keeping [surrounding quotes](wiki/Command-line-reference.md#spaces-and-quotes) in names or paths. Press Enter to retype the value. ([#10](https://github.com/a-vogel/syno_photos/pull/10))
+
 ### Fixed
 
+- Quote album IDs in the recovery hint for interrupted initialization so spaces and apostrophes survive shell parsing. ([#10](https://github.com/a-vogel/syno_photos/pull/10))
 - Reopen the active log after [external rotation](wiki/Scheduling.md#external-log-rotation) replaces it, so subsequent messages reach the new file. ([#9](https://github.com/a-vogel/syno_photos/pull/9))
 - Clarify lock contention messages when an external maintenance task holds the process lock. ([#9](https://github.com/a-vogel/syno_photos/pull/9))
 

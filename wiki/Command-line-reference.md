@@ -1,4 +1,4 @@
-# Command-line reference
+# Command line reference
 
 Use `setup_syno_photos.py` to prepare an installation. Use `syno_photos.py` to manage albums and synchronize media. Run both as root on DSM. The examples assume the [standard installation layout](Configuration.md).
 
@@ -16,7 +16,21 @@ Use `setup_syno_photos.py` to prepare an installation. Use `syno_photos.py` to m
 | `rename` | Subcommand (verb). Write the verb without dashes, just as you would write `create` or `sync`. |
 | `--album Summerof69` | Option for this verb and its value. The ID is the configuration filename without `.json`. It stays the same when you rename the folder. |
 
-The example selects an album and prompts for its new folder name. At an interactive prompt, type names such as `Summer of '69` exactly as they should appear. In a shell command, quote a path containing spaces or apostrophes with double quotes so it reaches the script as one argument.
+## Spaces and quotes
+
+The example selects an album by ID. The script then asks for the new folder name. How you enter spaces depends on where you type the value.
+
+| Where you type | Example | Why |
+| --- | --- | --- |
+| New folder prompt in `rename` | `Summer of '69 - Canada` | Enter the name alone. The apostrophe is part of the name. |
+| Project prompt in `create` | `Photography/Summer Trip` | Type spaces directly. Do not escape them with backslashes. |
+| Log file prompt in interactive setup | `/volume1/Custom Scripts/log/photos.log` | Enter the full path without surrounding quotes. |
+| Shell option for an ID containing spaces | `init --album "My Album"` | The shell passes `My Album` as one argument for `My Album.json`. |
+| Shell option for a settings path | `--config "/volume1/Custom Scripts/etc/syno_photos.json"` | Quote the entire path, including the filename. |
+
+At interactive prompts, matching single or double quotes around the whole value trigger a confirmation. Press Enter to retype the value or answer `y` to keep the quotes as literal characters. The usual name and path checks still apply.
+
+In the shell, keep the quoting shown in generated recovery commands. A name containing an apostrophe may require several adjoining quoted segments. In JSON files, always enclose string values in double quotes.
 
 ## Syntax
 
