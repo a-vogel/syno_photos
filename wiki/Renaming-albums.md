@@ -25,7 +25,7 @@ To skip the selection list, specify the configuration filename without `.json`.
 /bin/python3 -B /volume1/custom/scripts/sbin/syno_photos.py rename --album Summerof69
 ```
 
-At **New Photos folder name**, enter only `Summer of '69 - Canada`. Keep the parent folder out of the input.
+At **New Photos folder name**, enter `Summer of '69 - Canada` without the parent folder or surrounding quotes. See [Spaces and quotes](Command-line-reference.md#spaces-and-quotes).
 
 | Item | Before | After |
 | --- | --- | --- |

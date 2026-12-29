@@ -9,7 +9,7 @@
 
 ## Reference
 
-- [Command-line syntax, verbs and options](Command-line-reference.md)
+- [Command line reference](Command-line-reference.md) — syntax, verbs, options and quoting.
 - [Which paths can use another volume?](Configuration.md#which-paths-can-use-another-volume)
 
 ## Operations
