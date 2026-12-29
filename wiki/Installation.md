@@ -6,6 +6,7 @@ The DSM 7.4 integration tests and production runs used **DSM 7.4.1-90080 Update 
 
 Earlier DSM releases may ship a different Python version or lack required system tools. Filesystem operations and ACL inheritance may also behave differently. On an untested system, check `/bin/python3 --version` and run the [isolated DSM tests](Development.md#testing-on-dsm-without-a-git-clone) before using live albums.
 
+- In Synology Photos, open **Settings → Shared Space** and select **Enable Shared Space**. Verify that the `photo` shared folder exists on the [data volume](Configuration.md#supported-synology-photos-spaces).
 - Run the script as `root` on Synology DSM.
 - Python 3 (the examples use `/bin/python3`). The scripts use the Python standard library and require no packages from PyPI.
 - DSM ACL support via `/usr/syno/bin/synoacltool`, Btrfs reflinks (`FICLONE`) and atomic moves via `renameat2` with `RENAME_NOREPLACE`.
