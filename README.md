@@ -34,7 +34,7 @@ Source files take precedence over edits in Photos. **Deleting a file from a sour
 The [wiki](wiki/Home.md) covers [path and volume requirements](wiki/Configuration.md), [command-line syntax](wiki/Command-line-reference.md), [exit codes](wiki/Exit-codes.md) and troubleshooting.
 
 - [Changelog](CHANGELOG.md) covers published releases.
-- [Upcoming changes](https://github.com/a-vogel/syno_photos/blob/dev/CHANGELOG.md#unreleased) lists changes merged into `dev` for the next release.
+- [Upcoming changes](https://github.com/a-vogel/syno_photos/blob/dev/CHANGELOG.md) lists changes merged into `dev` for the next release.
 
 GitHub Actions runs unit tests and pre-commit checks in parallel on pushes and pull requests. The [development guide](wiki/Development.md) covers local tests, pre-commit hooks and DSM integration tests.
 
