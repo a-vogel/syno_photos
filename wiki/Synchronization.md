@@ -14,6 +14,12 @@ After [initialization](Albums.md#initialize-an-album), run `check` (the default 
 
 Review the [log](Scheduling.md#logs-and-log-rotation) and [exit code](Exit-codes.md) before enabling the [scheduled task](Scheduling.md).
 
+## Mobile backups and other uploads
+
+Check the destination folder before enabling mobile photo backup. A backup to Personal Space or a Shared Space folder outside all configured targets stays outside the synchronization plan.
+
+Files added anywhere inside a configured Photos target follow the same rules whether they arrive through mobile backup, a Photo Request or a manual upload. For example, a new file with no matching source or upload is copied to the primary project's upload folder. Users with access to that SMB folder may then see the file.
+
 ## Synchronization rules
 
 The script uses a manifest to track files and their ownership across primary and optional secondary sources, the Photos target, and the upload folder.

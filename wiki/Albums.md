@@ -1,5 +1,7 @@
 # Album setup and initialization
 
+In `syno_photos`, an **album** is a configuration that maps one or more sources to a physical folder in the [Shared Space](Configuration.md#supported-synology-photos-spaces). Choose the folder in Folder View. Virtual albums in the Albums tab are outside the scope of synchronization.
+
 ## Prepare an album interactively
 
 Run the following command as root in a terminal. Pause scheduled synchronization manually or use [optional scheduler management](Scheduling.md#optional-scheduler-management) until initialization is complete because `check` and `sync` require a manifest for every configuration.
@@ -38,7 +40,9 @@ For the [single-source example](../examples/single-source.json), use these answe
 
 ## Folder permissions
 
-Set access in Synology Photos. For a nested album, DSM may require **View** on the parent before you can grant **Manager** on the child. In the example above, check access to `Music` before assigning the role on `Summer of '69`. Review which other folders the parent permission exposes.
+Synology Photos lets you [set Shared Space permissions](https://kb.synology.com/en-global/DSM/tutorial/How_do_I_set_access_permissions_for_Synology_Photos_Shared_Space) on the first two folder levels under `/photo`. Deeper folders inherit the second level's permissions. For example, `Music/Summer of '69/Canada` inherits access from `Music/Summer of '69`. Choose a first- or second-level folder if the album needs its own permissions.
+
+For a nested album, DSM may require **View** on the parent before you can grant **Manager** on the child. In the example above, check access to `Music` before assigning the role on `Summer of '69`. Review which other folders the parent permission exposes.
 
 To change an initialized album's folder name, use [rename](Renaming-albums.md). Editing the target path alone leaves the folder and metadata out of sync.
 

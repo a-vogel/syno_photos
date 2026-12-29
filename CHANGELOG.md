@@ -6,6 +6,7 @@ For changes merged into `dev` since the latest release, see the [development cha
 
 ### Changed
 
+- Clarify the [Shared Space requirements](wiki/Configuration.md#supported-synology-photos-spaces), folder permission inheritance and how mobile backups enter synchronization. Personal Spaces remain unsupported.
 - Interactive setup, `create` and `rename` now ask before keeping [surrounding quotes](wiki/Command-line-reference.md#spaces-and-quotes) in names or paths. Press Enter to retype the value. ([#10](https://github.com/a-vogel/syno_photos/pull/10))
 
 ### Fixed
