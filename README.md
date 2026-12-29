@@ -36,6 +36,6 @@ The [wiki](wiki/Home.md) covers [path and volume requirements](wiki/Configuratio
 - [Changelog](CHANGELOG.md) covers published releases.
 - [Upcoming changes](https://github.com/a-vogel/syno_photos/blob/dev/CHANGELOG.md) lists changes merged into `dev` for the next release.
 
-GitHub Actions runs unit tests and pre-commit checks in parallel on pushes and pull requests. The [development guide](wiki/Development.md) covers local tests, pre-commit hooks and DSM integration tests.
+GitHub Actions runs unit tests and pre-commit checks in parallel on pushes and pull requests. Both `main` and `dev` require [CodeQL scanning](wiki/Development.md#code-scanning-with-codeql) before merging. The [development guide](wiki/Development.md) covers local tests, pre-commit hooks and DSM integration tests.
 
 [MIT license](LICENSE)

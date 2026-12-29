@@ -46,6 +46,14 @@ pre-commit run --all-files
 
 Running `pre-commit autoupdate` alone leaves the `black==…` dependency unchanged. If updating by hand, match it to the `black-pre-commit-mirror` revision without a leading `v`. The helper stops on an unexpected configuration layout.
 
+## Code scanning with CodeQL
+
+GitHub's [default setup](https://docs.github.com/en/code-security/concepts/code-scanning/setup-types) scans Python code and GitHub Actions workflows on pushes to `main` and `dev` and on pull requests from this repository targeting either branch. Pull requests from forks are excluded from this automatic trigger. GitHub also runs weekly scans if a push or pull request triggered a scan within the last 180 days.
+
+Both branches require CodeQL results in addition to the `tests` and `pre-commit` checks. [Code scanning merge protection](https://docs.github.com/en/code-security/concepts/code-scanning/merge-protection) can block a merge for security alerts rated **High** or **Critical** and other alerts rated **Error** in the proposed changes.
+
+Review the CodeQL result under **Checks** on the pull request. Contributors with access can review repository alerts under **Security → Code scanning**. Use the DSM integration tests to verify Btrfs reflinks, permissions and scheduler behavior on the NAS.
+
 ## Automated tests
 
 The `tests/` directory contains automated tests for the entire project. Commit tests alongside the code they cover. You can omit this directory when deploying the script to DSM.
