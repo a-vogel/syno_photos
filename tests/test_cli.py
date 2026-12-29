@@ -69,6 +69,26 @@ class CliTests(unittest.TestCase):
             capture_output=True,
         )
 
+    def test_external_log_rotation(self):
+        """Follow the replacement file without losing or duplicating records."""
+        result = self.invoke("""
+def check():
+    path = settings.current.log_file
+    logging.info('before rotation')
+    path.rename(path.with_suffix('.log.1'))
+    path.touch(mode=0o600)
+    logging.info('after rotation')
+cli.validate_all_configs = check
+""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        archived = self.log.with_suffix(".log.1").read_text()
+        current = self.log.read_text()
+        self.assertIn("before rotation", archived)
+        self.assertNotIn("after rotation", archived)
+        self.assertIn("after rotation", current)
+        self.assertNotIn("before rotation", current)
+        self.assertEqual(archived + current, result.stdout)
+
     def test_upload_is_info(self):
         """Keep routine copies out of email."""
         result = self.invoke("""

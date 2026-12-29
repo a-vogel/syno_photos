@@ -4,6 +4,7 @@ import logging
 import os
 import sys
 from functools import wraps
+from logging.handlers import WatchedFileHandler
 
 from .exit_codes import ExitCode, RunStatus
 
@@ -89,6 +90,6 @@ def setup_console_logging():
 
 def enable_file_logging(log_file):
     """Add the configured log for regular runs only."""
-    handler = logging.FileHandler(log_file, encoding="utf-8")
+    handler = WatchedFileHandler(log_file, encoding="utf-8")
     handler.setFormatter(logging.Formatter(LOG_FORMAT))
     logging.getLogger().addHandler(handler)
