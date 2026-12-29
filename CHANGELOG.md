@@ -6,8 +6,8 @@ For changes merged into `dev` since the latest release, see the [development cha
 
 ### Fixed
 
-- Reopen the active log after [external rotation](wiki/Scheduling.md#external-log-rotation) replaces it, so subsequent messages reach the new file.
-- Clarify lock contention messages when an external maintenance task holds the process lock.
+- Reopen the active log after [external rotation](wiki/Scheduling.md#external-log-rotation) replaces it, so subsequent messages reach the new file. ([#9](https://github.com/a-vogel/syno_photos/pull/9))
+- Clarify lock contention messages when an external maintenance task holds the process lock. ([#9](https://github.com/a-vogel/syno_photos/pull/9))
 
 ## 1.1.0 – 2026-12-28
 
