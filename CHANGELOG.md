@@ -1,8 +1,8 @@
 # Changelog
 
-For changes merged into `dev` since the latest release, see the [development changelog](https://github.com/a-vogel/syno_photos/blob/dev/CHANGELOG.md#unreleased).
+For changes merged into `dev` since the latest release, see the [development changelog](https://github.com/a-vogel/syno_photos/blob/dev/CHANGELOG.md).
 
-## Unreleased
+## 1.1.1 – 2026-12-29
 
 ### Changed
 

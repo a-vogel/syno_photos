@@ -23,4 +23,4 @@ This guide covers physical folders in the Synology Photos [Shared Space](Configu
 
 ## Contributors
 
-[Development and testing](Development.md) covers pre-commit, GitHub Actions and isolated DSM tests.
+[Development and testing](Development.md) covers pre-commit, GitHub Actions, [CodeQL scanning](Development.md#code-scanning-with-codeql) and isolated DSM tests.
