@@ -41,7 +41,7 @@ class ProcessLockTests(unittest.TestCase):
             with ProcessLock(dry_run=dry_run):
                 self.fail("Concurrent lock granted")
         self.assertEqual(error.exception.code, ExitCode.ERROR_LOCK)
-        self.assertIn("already running", str(error.exception))
+        self.assertIn("held by another operation", str(error.exception))
 
     def test_first_dry_run(self):
         """Keep a fresh dry run exclusive without creating a lock file."""

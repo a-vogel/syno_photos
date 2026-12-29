@@ -25,7 +25,7 @@ def exclusive(preview):
                 break
             except LockBusy:
                 ask(
-                    "Another syno_photos process holds the lock. "
+                    "Another operation holds the syno_photos lock. "
                     "Press Enter to retry or Ctrl+C to cancel. "
                 )
         yield

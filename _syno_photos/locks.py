@@ -87,7 +87,7 @@ class ProcessLock:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise LockBusy("Another instance is already running.") from exc
+            raise LockBusy("The process lock is held by another operation.") from exc
 
     @failure_code(ExitCode.ERROR_LOCK)
     def __enter__(self):
