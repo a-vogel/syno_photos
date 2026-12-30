@@ -41,6 +41,8 @@ For files already tracked by the manifest, the table assumes the same owner and 
 
 **Deleting an upload from the project can remove the Photos copy even if it has been edited.** Review planned deletions before running synchronization. A deletion warning does not stop a regular run.
 
+- **Plan totals:** `unchanged` counts matching files that need no copy, including new pairs and identical edits on both sides. The manifest can still change. A tracked file removed from both sides drops out of the manifest without a file operation.
+- **Conflict warnings:** Exit code 17 applies when a source overwrites a different Photos edit or Photos replaces a conflicting edit in Uploads. Routine updates in either direction do not trigger this warning.
 - **Conflicts:** File contents are compared by hash; timestamps do not determine the winner. Different contents at a relative path not yet recorded in the manifest cause the run to abort.
 - **Manual configuration changes:** Changes to sources or album mappings must remain consistent with the existing manifest. The script checks this consistency and aborts on unresolved changes.
 
