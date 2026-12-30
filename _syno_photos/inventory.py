@@ -191,11 +191,12 @@ def inventory_directory(directory):
     return walker.inventory
 
 
-def _inventory_sources(manifest, require_nonempty=False):
+def _inventory_sources(manifest):
     """Inventory configured sources and enforce unique path ownership."""
 
     inventories = {}
     path_owners = {}
+    tracked_sources = {entry["source_id"] for entry in manifest["files"].values()}
 
     for source_id, source_info in manifest["sources"].items():
         source_path = Path(source_info["path"])
@@ -208,7 +209,11 @@ def _inventory_sources(manifest, require_nonempty=False):
 
         inventory = inventory_directory(source_path)
 
-        if require_nonempty and source_info["kind"] != "upload" and not inventory:
+        if (
+            not inventory
+            and source_info["kind"] != "upload"
+            and source_id in tracked_sources
+        ):
             raise SynoPhotosError(
                 f"Source directory is empty: {source_id} ({source_path})"
             )
@@ -245,7 +250,7 @@ def inventory_all_sources(config):
 def inventory_sync_sources(manifest):
     """Inventory configured sources using stable manifest IDs."""
 
-    return _inventory_sources(manifest, require_nonempty=True)
+    return _inventory_sources(manifest)
 
 
 @failure_code(ExitCode.ERROR_INVENTORY)
