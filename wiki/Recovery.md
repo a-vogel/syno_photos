@@ -23,6 +23,12 @@ Recovery checks the parent and folder identities and compares the metadata with 
 
 A successful rollback restores the original folder name, configuration, manifest and prior backup state. Verify the [sync plan](Dry-run.md), [task state](Scheduling.md#optional-scheduler-management) and Photos sharing links. A task left disabled by a previous process requires manual reactivation. Rollback cannot guarantee that a Photo Request will work again.
 
+## When the original folder reappears
+
+After a completed rename, an existing Photo Request can recreate the original folder with different ownership and permissions. Disable the request and check who can access both folders. The recreated folder may contain the only copy of an upload. Back up these files and verify the backup before moving or removing anything.
+
+A second folder alone does not indicate an interrupted transaction. Without a pending rename journal, do not use `rename --recover`. To [reverse a completed rename](Renaming-albums.md#interrupted-rename), first resolve the conflicting path without overwriting either folder.
+
 ## Interrupted synchronization or initialization
 
 If you started initialization from `create`, use `init --album <id>` for recovery with the saved configuration ID. Keep the same installation settings.

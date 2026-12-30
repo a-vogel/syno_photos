@@ -2,7 +2,7 @@
 
 Use `rename` to change the name of an initialized album and its physical Synology Photos folder within the same parent directory. The command cannot move folders between parents or rename virtual albums.
 
-> **Review sharing before you start.** Renaming a folder may invalidate Photo Requests and sharing links, even if you later restore the original name. The script cannot repair links.
+> **Disable Photo Requests for the folder and its subfolders before renaming.** A link may stop working or keep accepting uploads at the old path. Synology Photos can recreate that path. The renamed album will not synchronize those uploads, even when `check` and `sync` report success.
 
 ## Before you start
 
@@ -46,7 +46,13 @@ The script renames the folder atomically without overwriting an existing destina
 
 On DSM 7.4.1 with Synology Photos 1.9.1, the Manager role survived a rename and its reversal. A page refresh showed the restored name for both users. For nested folders, see [parent permissions](Albums.md#folder-permissions).
 
-In a separate test, a direct photo link and membership in a virtual album survived the reverse rename. A Photo Request created before that reversal stopped working. Ordinary folder shares and shared virtual albums were not tested.
+Recreate affected Photo Requests with the new destination. Upload a test image and verify its actual location before distributing the new link. If the [original folder reappears](Recovery.md#when-the-original-folder-reappears), check it for uploads before attempting a reverse rename.
+
+## Sharing behavior observed in tests
+
+On DSM 7.4.1 Update 2 with Synology Photos 1.9.1-10928, a folder share, a shared virtual album and a direct photo link remained usable after a rename. A Photo Request for a subfolder also accepted an upload, but Synology Photos recreated the original path and saved the file there. A subsequent sync completed successfully without copying that file to the project's upload folder.
+
+In a separate test, a direct photo link and virtual album membership survived a reverse rename, but a Photo Request stopped working. Always verify your own links after a rename or rollback.
 
 ## Interrupted rename
 
