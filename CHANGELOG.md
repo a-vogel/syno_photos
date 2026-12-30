@@ -4,6 +4,10 @@ For changes merged into `dev` since the latest release, see the [development cha
 
 ## Unreleased
 
+### Changed
+
+- [Album renaming](wiki/Renaming-albums.md) and rollback now explain why you should disable affected Photo Requests first. Existing links can recreate the old folder and save uploads outside the synchronized album. ([#15](https://github.com/a-vogel/syno_photos/pull/15))
+
 ### Development
 
 - Add a [local wiki exporter](wiki/Development.md#publishing-the-wiki) and validate wiki pages and internal links in CI. ([#14](https://github.com/a-vogel/syno_photos/pull/14))

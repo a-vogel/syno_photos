@@ -26,7 +26,7 @@ Source files take precedence over edits in Photos. **Deleting a file from a sour
 
 ## Album maintenance
 
-- [`rename`](wiki/Renaming-albums.md) changes a Photos folder name within its parent while keeping the album ID, sources and media intact. Review sharing links and Photo Requests afterward.
+- [`rename`](wiki/Renaming-albums.md) changes a Photos folder name within its parent while keeping the album ID, sources and media intact. Disable affected Photo Requests first. They can recreate the old folder and save uploads outside the synchronized album.
 - [`rename --recover`](wiki/Recovery.md#interrupted-rename) rolls back an interrupted rename using the transaction journal.
 
 ## Documentation and development

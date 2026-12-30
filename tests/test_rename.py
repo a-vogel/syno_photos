@@ -87,6 +87,26 @@ class RenameTests(AlbumFixture):
         self.run_rename(name, "y", "yes")
         self.assertTrue(self.target.with_name(name).is_dir())
 
+    def test_photo_request_notice(self):
+        """Show the risk in previews and before asking for confirmation."""
+        with self.assertLogs(level="INFO") as preview:
+            self.run_rename("New", preview=True)
+        self.assertIn("outside the synchronized album", " ".join(preview.output))
+
+        def confirm(_prompt):
+            text = " ".join(actual.output)
+            self.assertIn("Disable Photo Requests", text)
+            self.assertIn("recreate the old folder", text)
+            self.assertIn("outside the synchronized album", text)
+            return "yes"
+
+        with self.assertLogs(level="INFO") as actual, patch.object(
+            rename, "ask_name", return_value="New"
+        ), patch.object(rename, "ask", side_effect=confirm):
+            rename.rename_album("id", False, False, None)
+        self.assertTrue(self.new.exists())
+        self.assertTrue(all(r.levelname == "INFO" for r in actual.records))
+
     def test_preview_cancel(self):
         """Neither preview nor default refusal publishes metadata."""
         self.run_rename("New", preview=True)
@@ -167,7 +187,9 @@ class RenameTests(AlbumFixture):
         with self.assertRaises(SynoPhotosError) as error:
             workflows.synchronize_all(True)
         self.assertEqual(error.exception.code, ExitCode.ERROR_JOURNAL)
-        self.run_rename(preview=True, recover=True)
+        with self.assertLogs(level="INFO") as logs:
+            self.run_rename(preview=True, recover=True)
+        self.assertIn("before rollback", " ".join(logs.output))
         self.assertTrue(self.new.exists())
         self.target.mkdir()
         with self.assertRaises(SynoPhotosError):
@@ -178,7 +200,7 @@ class RenameTests(AlbumFixture):
         self.assertTrue(self.target.exists())
         self.assertIsNone(journal_store.load_sync_journal())
 
-    def task_changes(self, enabled=True):
+    def _task_changes(self, enabled=True):
         """Install a fake DSM task and record every requested transition."""
         task = scheduler.Task("test", 1, enabled)
         settings.current = replace(self.paths, scheduler_task=task.name)
@@ -194,14 +216,14 @@ class RenameTests(AlbumFixture):
 
     def test_disabled_task(self):
         """Never enable a task that was disabled by the administrator."""
-        change = self.task_changes(False)
+        change = self._task_changes(False)
         self.run_rename("New", "yes")
         change.assert_not_called()
         self.assertTrue(self.new.is_dir())
 
     def test_pause_failure(self):
         """A rejected pause must leave the entire album untouched."""
-        change = self.task_changes()
+        change = self._task_changes()
         change.side_effect = scheduler.SchedulerError("pause failed")
         with self.assertRaises(SynoPhotosError) as error:
             self.run_rename("New", "yes")
@@ -212,7 +234,7 @@ class RenameTests(AlbumFixture):
 
     def test_resume_failure(self):
         """A failed reactivation cannot undo a committed rename."""
-        change = self.task_changes()
+        change = self._task_changes()
         change.side_effect = [
             scheduler.Task("test", 1, False),
             scheduler.SchedulerError("resume failed"),
@@ -226,7 +248,7 @@ class RenameTests(AlbumFixture):
 
     def test_task_replaced(self):
         """A different task ID invalidates consent even with the same name."""
-        change = self.task_changes()
+        change = self._task_changes()
         with patch.object(
             scheduler,
             "get_task",
@@ -242,7 +264,7 @@ class RenameTests(AlbumFixture):
 
     def test_rollback_resume(self):
         """Restore an automatic pause after a verified rollback."""
-        change = self.task_changes()
+        change = self._task_changes()
         with patch.object(
             filesystem, "rename_noreplace_at", side_effect=OSError("busy")
         ), self.assertRaises(SynoPhotosError):
@@ -253,7 +275,7 @@ class RenameTests(AlbumFixture):
 
     def test_incomplete_rollback(self):
         """Keep sync paused until recovery when undo fails."""
-        change = self.task_changes()
+        change = self._task_changes()
 
         def move(parent, old, destination, new):
             if old == "New":
