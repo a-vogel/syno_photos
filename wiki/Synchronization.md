@@ -47,6 +47,7 @@ For files already tracked by the manifest, the table assumes the same owner and 
 ## Notes and limitations
 
 - The Photos target, project folder, primary source folder, and upload folder must exist before initialization and synchronization. Configured secondary source folders must also exist.
+- A primary or secondary source may be empty if the manifest tracks no files from that source. This lets you initialize an album before adding photos. If a source with tracked files becomes empty, synchronization stops for all albums before any changes. This safeguard does not apply to the upload folder.
 - Only `create` prepares missing upload and Photos target folders. Source folders must already exist.
 - The script synchronizes files, not empty directories. Synology metadata such as `@eaDir` is ignored during file discovery.
 - Filenames containing line breaks are not supported.
