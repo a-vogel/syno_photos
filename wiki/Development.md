@@ -46,6 +46,37 @@ pre-commit run --all-files
 
 Running `pre-commit autoupdate` alone leaves the `black==…` dependency unchanged. If updating by hand, match it to the `black-pre-commit-mirror` revision without a leading `v`. The helper stops on an unexpected configuration layout.
 
+## Publishing the wiki
+
+Edit the Markdown files in `wiki/` in the project repository. The [exporter](../tools/export_wiki.py) generates the GitHub Wiki pages, sidebar and footer. It never stages, commits, pushes or deletes pages. It is a development tool and does not need to be installed on DSM.
+
+### Check a documentation change
+
+Run `python3 -B tools/export_wiki.py --validate` from the project root. This checks the working files, including uncommitted edits, without Git or a wiki clone. The CI job `tests` runs the same check. Update the exporter's menu when adding or renaming a page.
+
+Use inline Markdown links to sibling pages, headings or repository files. For example, `[Setup](Installation.md#requirements)` becomes a wiki link and `[License](../LICENSE)` points to the file on `main`. Use simple Markdown headings with leading hashes. The exporter checks wiki anchors and repository file paths, preserves HTTPS links and skips inline code and fenced code blocks. Check external URLs separately.
+
+To preview a committed local branch with final publication URLs, run:
+
+```sh
+python3 -B tools/export_wiki.py --preview dev
+```
+
+With a local wiki clone, the preview lists changed files. Without one it validates the rendered pages in memory.
+
+### Update the local wiki clone
+
+After the release merge, update local `main` and the separate wiki clone on `master`. The default wiki location is `../syno_photos.wiki`. To use another location, pass `--wiki-dir "/path/to/wiki clone"` to preview, write or check. The exporter accepts the project's GitHub SSH and HTTPS origins.
+
+```sh
+python3 -B tools/export_wiki.py --write
+python3 -B tools/export_wiki.py --check
+```
+
+Both commands read committed local `main` regardless of the checked-out branch. Writing requires a clean wiki clone. Review any obsolete tracked pages manually before retrying. Each changed file is replaced atomically. Review the wiki diff and run the Markdown checks before committing and pushing separately in the wiki repository.
+
+A successful command exits with 0. Validation failures, export errors and differences in check mode return 1. Invalid arguments return 2.
+
 ## Code scanning with CodeQL
 
 GitHub's [default setup](https://docs.github.com/en/code-security/concepts/code-scanning/setup-types) scans Python code and GitHub Actions workflows on pushes to `main` and `dev` and on pull requests from this repository targeting either branch. Pull requests from forks are excluded from this automatic trigger. GitHub also runs weekly scans if a push or pull request triggered a scan within the last 180 days.

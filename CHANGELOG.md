@@ -2,6 +2,12 @@
 
 For changes merged into `dev` since the latest release, see the [development changelog](https://github.com/a-vogel/syno_photos/blob/dev/CHANGELOG.md).
 
+## Unreleased
+
+### Development
+
+- Add a [local wiki exporter](wiki/Development.md#publishing-the-wiki) and validate wiki pages and internal links in CI.
+
 ## 1.1.1 – 2026-12-29
 
 ### Changed
