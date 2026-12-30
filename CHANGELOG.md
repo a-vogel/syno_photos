@@ -8,6 +8,10 @@ For changes merged into `dev` since the latest release, see the [development cha
 
 - [Album renaming](wiki/Renaming-albums.md) and rollback now explain why you should disable affected Photo Requests first. Existing links can recreate the old folder and save uploads outside the synchronized album. ([#15](https://github.com/a-vogel/syno_photos/pull/15))
 
+### Fixed
+
+- Empty primary and secondary folders no longer block synchronization of all albums when the manifest tracks no files from those folders. Missing folders and empty sources with tracked files still stop the run. ([#16](https://github.com/a-vogel/syno_photos/pull/16))
+
 ### Development
 
 - Add a [local wiki exporter](wiki/Development.md#publishing-the-wiki) and validate wiki pages and internal links in CI. ([#14](https://github.com/a-vogel/syno_photos/pull/14))
