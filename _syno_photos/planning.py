@@ -36,6 +36,7 @@ def _plan_untracked_file(relative_path, source_entry, photos_entry, plan):
                 raise SynoPhotosError(
                     "Unresolved initial conflict at: " + relative_path
                 )
+            plan["unchanged"].append(relative_path)
         else:
             plan["copy_to_photos"].append(
                 {
@@ -112,10 +113,9 @@ def _plan_upload_owned_file(relative_path, source_entry, photos_entry, old_hash,
 
     winner = upload_metadata
     if photos_entry and photos_entry["sha256"] == upload_metadata["sha256"]:
+        plan["unchanged"].append(relative_path)
         if photos_entry["sha256"] != old_hash:
             winner = photos_entry
-        else:
-            plan["unchanged"].append(relative_path)
     elif photos_entry and photos_entry["sha256"] != old_hash:
         winner = photos_entry
         if upload_metadata["sha256"] != old_hash:

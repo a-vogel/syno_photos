@@ -150,6 +150,7 @@ class SyncPlanningTests(unittest.TestCase):
             ("b", "a", "copy_to_photos", "b", 0),
             ("a", "b", "copy_to_uploads", "b", 0),
             ("b", "c", "copy_to_uploads", "c", 17),
+            ("b", "b", "unchanged", "b", 0),
         ):
             with self.subTest(case=case):
                 self.check_case("upload", case)
@@ -165,6 +166,17 @@ class SyncPlanningTests(unittest.TestCase):
             ):
                 with self.subTest(owner=owner, case=case):
                     self.check_case(owner, case)
+
+    def test_new_files(self):
+        """Count matching new pairs once and assign Photos-only files to Uploads."""
+        for owner in ("primary", "secondary_007", "upload"):
+            for case in (
+                ("b", None, "copy_to_photos", "b", 0),
+                ("b", "b", "unchanged", "b", 0),
+            ):
+                with self.subTest(owner=owner, case=case):
+                    self.check_case(owner, case, tracked=False)
+        self.check_case("upload", (None, "b", "copy_to_uploads", "b", 0), tracked=False)
 
     def test_promotion(self):
         """Moving an upload to a source changes ownership without a copy."""
