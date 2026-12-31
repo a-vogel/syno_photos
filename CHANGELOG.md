@@ -6,6 +6,7 @@ For changes merged into `dev` since the latest release, see the [development cha
 
 ### Changed
 
+- Initialization and sync now skip [AppleDouble files, Windows metadata and temporary files](wiki/Synchronization.md#excluded-files) matching `._*`, `Thumbs.db`, `desktop.ini`, `*.part` or `*.tmp`. The next successful sync removes their manifest entries and leaves the files in place. Finish interrupted transactions before upgrading.
 - [Album renaming](wiki/Renaming-albums.md) and rollback now explain why you should disable affected Photo Requests first. Existing links can recreate the old folder and save uploads outside the synchronized album. ([#15](https://github.com/a-vogel/syno_photos/pull/15))
 
 ### Fixed

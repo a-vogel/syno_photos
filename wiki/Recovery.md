@@ -31,6 +31,8 @@ A second folder alone does not indicate an interrupted transaction. Without a pe
 
 ## Interrupted synchronization or initialization
 
+Finish interrupted transactions before upgrading. If a pending copy, deletion or planned manifest includes a [newly excluded file](Synchronization.md#excluded-files), forward recovery stops with exit code 43. Preserve the journal and backups and finish recovery with the version that started the transaction. Then upgrade and preview synchronization again.
+
 If you started initialization from `create`, use `init --album <id>` for recovery with the saved configuration ID. Keep the same installation settings.
 
 - A journal records transaction progress. An identifiable interrupted transaction is resumed. If the state cannot be resolved safely, rollback is attempted and the script exits with a non-zero status.
