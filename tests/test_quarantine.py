@@ -44,7 +44,7 @@ class LocalTests(WorkflowCases, unittest.TestCase):
 
     def setUp(self):
         volume = Path(tempfile.gettempdir()).resolve()
-        self.make_tree(volume, [volume] * 3)
+        self._make_tree(volume, [volume] * 3)
         for module, name in (
             (filesystem, "enforce_inherited_synology_acl"),
             (local, "_protect"),
