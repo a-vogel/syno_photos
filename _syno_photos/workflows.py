@@ -41,6 +41,7 @@ from .journal_store import (
 )
 from .manifests import (
     get_manifest_path,
+    load_validated_manifest,
     validate_manifest_candidate,
 )
 from .planning import (
@@ -211,6 +212,21 @@ def _check_resume_files(journal):
         )
 
 
+def _manifests_unchanged(prepared):
+    """Check the complete plan and revalidate the on-disk snapshot before skipping."""
+    if any(album["plan"]["manifest"] != album["manifest"] for album in prepared):
+        return False
+
+    for album in prepared:
+        config = album["config"]
+        if load_validated_manifest(config) != album["manifest"]:
+            raise SynoPhotosError(
+                f"Manifest changed during synchronization: {get_manifest_path(config)}",
+                ExitCode.ERROR_MANIFEST,
+            )
+    return True
+
+
 def synchronize_all(dry_run=False):
     """Validate and synchronize all configured albums as one transaction."""
     logging.info("Starting synchronization of all albums.")
@@ -250,6 +266,11 @@ def synchronize_all(dry_run=False):
             len(validated_operations),
         )
         return len(validated_operations)
+
+    if not operations and _manifests_unchanged(prepared):
+        logging.info("No media or manifest changes detected. Skipping transaction.")
+        logging.info("Synchronization completed: 0 operations, 0 manifests committed.")
+        return 0
 
     return _run_sync_transaction(prepared, operations, validated_operations)
 

@@ -21,7 +21,7 @@ from _syno_photos import (
 from _syno_photos import local_quarantine as local
 from _syno_photos.common import SynoPhotosError
 from _syno_photos.exit_codes import ExitCode
-from tests.dsm_transactions import WorkflowCases
+from tests.dsm_transactions import UnchangedMixin, WorkflowCases
 
 
 def clone(target, command, source):
@@ -39,7 +39,7 @@ def rename(source, name, target, new):
     os.rename(name, new, src_dir_fd=source, dst_dir_fd=target)
 
 
-class LocalTests(WorkflowCases, unittest.TestCase):
+class LocalTests(UnchangedMixin, WorkflowCases, unittest.TestCase):
     """Run all portable scenarios without root, a NAS or Btrfs."""
 
     def setUp(self):
