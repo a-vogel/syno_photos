@@ -162,6 +162,58 @@ class LocalTests(WorkflowCases, unittest.TestCase):
         self.assertTrue(os.path.samestat(before, self.photo.stat()))
         self.assertEqual(self.journal()["state"], "rolled_back")
 
+    def test_legacy_excluded_operation(self):
+        """Do not resume an older Photos-to-Uploads copy of a sidecar."""
+        self.initialize()
+        extra = self.target / "._item.jpg"
+        extra.write_bytes(b"resource")
+        with patch.object(
+            inventory, "is_excluded_file", return_value=False
+        ), patch.object(
+            workflows, "execute_sync_operations", side_effect=KeyboardInterrupt
+        ), self.assertRaises(
+            KeyboardInterrupt
+        ):
+            workflows.synchronize_all()
+        before = self.journal()
+        with self.assertRaises(SynoPhotosError) as error:
+            workflows.synchronize_all()
+        self.assertEqual(error.exception.code, ExitCode.ERROR_RECOVERY)
+        self.assertEqual(self.journal(), before)
+        self.assertFalse((self.upload / extra.name).exists())
+        self.assertEqual(extra.read_bytes(), b"resource")
+
+    def test_legacy_excluded_initial_manifest(self):
+        """Protect a pending initial manifest even without metadata copies."""
+        for folder in (self.source, self.target):
+            (folder / "legacy.tmp").write_bytes(b"old")
+        with patch.object(
+            inventory, "is_excluded_file", return_value=False
+        ), patch.object(
+            workflows, "commit_sync_manifests", side_effect=KeyboardInterrupt
+        ), self.assertRaises(
+            KeyboardInterrupt
+        ):
+            workflows.initialize_album("album")
+        before = self.journal()
+        with self.assertRaisesRegex(SynoPhotosError, "previous version"):
+            workflows.initialize_album("album")
+        self.assertEqual(self.journal(), before)
+
+    def test_excluded_files_during_resume(self):
+        """A new ignored file does not invalidate a current recovery fingerprint."""
+        self.initialize()
+        self.original.write_bytes(b"updated")
+        with patch.object(
+            workflows, "commit_sync_manifests", side_effect=KeyboardInterrupt
+        ), self.assertRaises(KeyboardInterrupt):
+            workflows.synchronize_all()
+        (self.source / "new.tmp").touch()
+        workflows.synchronize_all()
+        self.assertFalse((self.target / "new.tmp").exists())
+        self.assertEqual(self.photo.read_bytes(), b"updated")
+        self.assertFalse(self.paths.journal_file.exists())
+
     def test_old_journal(self):
         """Never adopt an old in-progress journal."""
         with self.assertRaises(SynoPhotosError):
