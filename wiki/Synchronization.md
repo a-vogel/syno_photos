@@ -14,6 +14,12 @@ After [initialization](Albums.md#initialize-an-album), run `check` (the default 
 
 Review the [log](Scheduling.md#logs-and-log-rotation) and [exit code](Exit-codes.md) before enabling the [scheduled task](Scheduling.md).
 
+## Runs without changes
+
+Every sync still scans the configured folders and checks file contents with SHA-256. If no media operations are planned and every planned manifest matches the validated manifest on disk, the log reports `Skipping transaction` and `0 manifests committed`. The run creates no new journal or transaction backups. Existing warnings still affect the exit code.
+
+Zero copies and deletions alone do not guarantee this outcome. For example, a new identical file on both sides still needs a manifest entry. If any album needs an update, sync uses the regular transaction for all albums. Recovery of interrupted transactions takes precedence.
+
 ## Mobile backups and other uploads
 
 Check the destination folder before enabling mobile photo backup. A backup to Personal Space or a Shared Space folder outside all configured targets stays outside the synchronization plan.
