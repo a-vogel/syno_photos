@@ -10,6 +10,7 @@ from unittest.mock import patch
 from _syno_photos import (
     execution,
     filesystem,
+    inventory,
     quarantine_management,
     settings,
     transaction_state,
@@ -23,7 +24,7 @@ from _syno_photos.exit_codes import ExitCode
 class WorkflowCases:  # pylint: disable=no-member,too-many-instance-attributes
     """Same transaction scenarios with native DSM or emulated system calls."""
 
-    def make_tree(
+    def _make_tree(
         self, volume, roots
     ):  # pylint: disable=attribute-defined-outside-init
         """Use only fresh private subdirectories of the three allowed roots."""
@@ -110,6 +111,38 @@ class WorkflowCases:  # pylint: disable=no-member,too-many-instance-attributes
             self.assertFalse(self.private.exists())
             self.assertFalse(self.paths.journal_file.exists())
             self.assertFalse(self.photo.exists())
+
+    def test_metadata_exclusions(self):
+        """Retire old metadata entries without removing or restoring any files."""
+        self.original.unlink()
+        (self.source / "keep.jpg").unlink()
+        sidecar = self.source / "._media.jpg"
+        sidecar.write_bytes(b"resource")
+        upload = self.target / "desktop.ini"
+        upload.write_bytes(b"settings")
+        # Simulate initialization before these exclusions existed.
+        with patch.object(inventory, "is_excluded_file", return_value=False):
+            workflows.initialize_album("album")
+        manifest = self.paths.manifest_dir / "album.json"
+        before = manifest.read_bytes()
+        self.assertEqual(set(json.loads(before)["files"]), {sidecar.name, upload.name})
+        sidecar.unlink()
+        (self.upload / upload.name).unlink()
+        (self.target / "new.tmp").write_bytes(b"temporary")
+        (self.source / "download.PART").write_bytes(b"incomplete")
+        (self.upload / "Thumbs.db").write_bytes(b"cache")
+        self.assertEqual(workflows.synchronize_all(dry_run=True), 0)
+        self.assertEqual(manifest.read_bytes(), before)
+        self.assertEqual(workflows.synchronize_all(), 0)
+        self.assertEqual(json.loads(manifest.read_bytes())["files"], {})
+        self.assertEqual((self.target / sidecar.name).read_bytes(), b"resource")
+        self.assertEqual(upload.read_bytes(), b"settings")
+        self.assertFalse(sidecar.exists())
+        self.assertFalse((self.upload / upload.name).exists())
+        self.assertFalse((self.upload / "new.tmp").exists())
+        self.assertFalse((self.target / "download.PART").exists())
+        self.assertFalse((self.target / "Thumbs.db").exists())
+        self.assertFalse(self.paths.journal_file.exists())
 
     def test_round_trip(self):
         """Run init, upload, replacement in both directions, deletion and no-op."""
@@ -407,7 +440,7 @@ class NativeDSM(WorkflowCases, unittest.TestCase):
             raise RuntimeError("Run as root from /volume1/custom/test/<test-build>.")
         if len({root.stat().st_dev for root in roots}) != 3:
             raise RuntimeError("Expected three different subvolumes.")
-        self.make_tree(volume, roots)
+        self._make_tree(volume, roots)
         filesystem.validate_data_volume(self.target, self.source, self.paths.run_dir)
 
     def test_inherited_acl(self):

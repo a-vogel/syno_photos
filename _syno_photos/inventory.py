@@ -25,6 +25,16 @@ from .planning import (
 )
 
 
+def is_excluded_file(name):
+    """Match regular file basenames, never parent directories."""
+    folded = name.casefold()
+    return (
+        name.startswith("._")
+        or folded in {"thumbs.db", "desktop.ini"}
+        or folded.endswith((".part", ".tmp"))
+    )
+
+
 class _InventoryWalker:  # pylint: disable=too-few-public-methods
     """Collect file metadata through no-follow directory descriptors."""
 
@@ -154,6 +164,8 @@ class _InventoryWalker:  # pylint: disable=too-few-public-methods
                 relative_path,
             )
             return
+        if is_excluded_file(name):
+            return
         self._scan_regular_file(directory_fd, entry_stat, name, relative_path)
 
     def scan(self, directory_fd, relative_directory):
@@ -196,7 +208,12 @@ def _inventory_sources(manifest):
 
     inventories = {}
     path_owners = {}
-    tracked_sources = {entry["source_id"] for entry in manifest["files"].values()}
+    # A previous release may have tracked files that are now excluded.
+    tracked_sources = {
+        entry["source_id"]
+        for path, entry in manifest["files"].items()
+        if not is_excluded_file(path.rsplit("/", 1)[-1])
+    }
 
     for source_id, source_info in manifest["sources"].items():
         source_path = Path(source_info["path"])

@@ -3,6 +3,7 @@
 import logging
 import os
 import shlex
+from itertools import chain
 from pathlib import Path
 
 from . import local_quarantine as local
@@ -30,6 +31,7 @@ from .inventory import (
     inventory_all_sources,
     inventory_directory,
     inventory_initial_state,
+    is_excluded_file,
     prepare_sync_all,
 )
 from .journal_store import (
@@ -187,6 +189,28 @@ def _resume_cleanup(journal, configs):
     finish_transaction(journal)
 
 
+def _check_resume_files(journal):
+    """Never replay an older plan that would modify an excluded file."""
+    operations = (op["relative_path"] for op in journal["operations"])
+    entries = (
+        path for album in journal["albums"] for path in album["new_manifest"]["files"]
+    )
+    try:
+        excluded = any(
+            is_excluded_file(Path(path).name) for path in chain(operations, entries)
+        )
+    except (KeyError, TypeError) as exc:
+        raise SynoPhotosError(
+            "Invalid transaction file list.", ExitCode.ERROR_JOURNAL
+        ) from exc
+    if excluded:
+        raise SynoPhotosError(
+            "Pending transaction includes a file now excluded from sync. "
+            "Finish recovery with the previous version before upgrading.",
+            ExitCode.ERROR_RECOVERY,
+        )
+
+
 def synchronize_all(dry_run=False):
     """Validate and synchronize all configured albums as one transaction."""
     logging.info("Starting synchronization of all albums.")
@@ -203,6 +227,9 @@ def synchronize_all(dry_run=False):
     unfinished_journal = existing_journal is not None and existing_journal[
         "state"
     ] not in ("complete", "rolled_back")
+
+    if unfinished_journal:
+        _check_resume_files(existing_journal)
 
     # Inventory and operation validation remain a read-only preflight.
     prepared = prepare_sync_all(configs=configs)
@@ -393,6 +420,7 @@ def _resume_interrupted_initialization(config, identifier, journal, dry_run):
         _finish_interrupted_rollback(journal, [config])
         return True
 
+    _check_resume_files(journal)
     warn(ExitCode.WARN_RECOVERY, "Resuming interrupted initialization.")
     transaction_paths = {
         operation["relative_path"]

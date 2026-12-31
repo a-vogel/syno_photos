@@ -46,10 +46,25 @@ For files already tracked by the manifest, the table assumes the same owner and 
 - **Conflicts:** File contents are compared by hash; timestamps do not determine the winner. Different contents at a relative path not yet recorded in the manifest cause the run to abort.
 - **Manual configuration changes:** Changes to sources or album mappings must remain consistent with the existing manifest. The script checks this consistency and aborts on unresolved changes.
 
+## Excluded files
+
+Initialization and synchronization skip the following regular files in every source, upload folder and Photos target, including subfolders. The rules apply to the filename only. A directory named `work.tmp`, for example, is still scanned.
+
+| Filename or pattern | Matching |
+| --- | --- |
+| `.DS_Store` | Exact name |
+| `._*` | Any name starting with `._` (AppleDouble) |
+| `Thumbs.db`, `desktop.ini` | Case-insensitive names |
+| `*.part`, `*.tmp` | Case-insensitive suffixes |
+
+The script still skips DSM metadata under `@eaDir`. It rejects symbolic links and reserved transaction names before applying file exclusions. Incomplete internal copies matching `.syno_photos_copy_*.tmp` still trigger warning 12. Other files, including XMP, AAE and MOV files, remain eligible for synchronization.
+
+The first successful regular sync drops previously tracked excluded files from the active manifest. It leaves existing copies in place, even if a copy is missing on the other side. A preview does not update the manifest. Review any existing files separately before manual cleanup.
+
 ## Notes and limitations
 
 - The Photos target, project folder, primary source folder, and upload folder must exist before initialization and synchronization. Configured secondary source folders must also exist.
-- A primary or secondary source may be empty if the manifest tracks no files from that source. This lets you initialize an album before adding photos. If a source with tracked files becomes empty, synchronization stops for all albums before any changes. This safeguard does not apply to the upload folder.
+- A primary or secondary source may be empty if the manifest tracks no files from that source. This lets you initialize an album before adding photos. Excluded files do not count toward this check. If a source with tracked media becomes empty, synchronization stops for all albums before any changes. This safeguard does not apply to the upload folder.
 - Only `create` prepares missing upload and Photos target folders. Source folders must already exist.
 - The script synchronizes files, not empty directories. Synology metadata such as `@eaDir` is ignored during file discovery.
 - Filenames containing line breaks are not supported.
