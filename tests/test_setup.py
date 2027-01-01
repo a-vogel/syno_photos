@@ -1,5 +1,6 @@
 """Portable provisioning tests using temporary roots and simulated DSM responses."""
 
+import json
 import os
 import tempfile
 import unittest
@@ -228,7 +229,7 @@ class InteractiveSetup(SetupFixture):
         self.output = self.base / "etc/syno_photos.json"
         self.project = self.paths.project_root
         self.photos = self.paths.photos_root
-        self.answers = ["", "", "projects", "photo", "", "", "", "", "", ""]
+        self.answers = ["", "", "projects", "photo"] + [""] * 8
         for mock in (
             patch.object(settings, "parse_volume", return_value=self.root),
             patch.object(setup, "setup_console_logging"),
@@ -249,12 +250,40 @@ class InteractiveSetup(SetupFixture):
         self.assertEqual(self.invoke(self.answers + ["y"]), 0)
         self.assertEqual(settings.load(self.output).log_file, log)
 
+    def test_full_verification(self):
+        """Full mode goes directly to confirmation without an interval."""
+        self.assertEqual(self.invoke(self.answers[:-2] + ["full", "yes"]), 0)
+        self.assertEqual(settings.load(self.output).verification.mode, "full")
+        self.assertEqual(
+            json.loads(self.output.read_text())["verification"], {"mode": "full"}
+        )
+
+    def test_retry_verification(self):
+        """Repeat only the invalid prompt and save the interval as an integer."""
+        answers = self.answers[:-2] + [
+            "unknown",
+            "Adaptive",
+            "0",
+            "-2",
+            "1.5",
+            "1_2",
+            "12",
+            "yes",
+        ]
+        self.assertEqual(self.invoke(answers), 0)
+        self.assertEqual(
+            settings.load(self.output).verification,
+            settings.Verification("adaptive", 12),
+        )
+
     def test_create_settings(self):
         """Defaults produce usable settings and repeatable unattended setup."""
         self.assertEqual(self.invoke(self.answers + ["y"]), 0)
         self.assertEqual(self.output.stat().st_mode & 0o777, 0o600)
         paths = settings.load(self.output)
         self.assertIsNone(paths.scheduler_task)
+        self.assertEqual(paths.verification, settings.Verification("adaptive", 24))
+        self.assertFalse(paths.cache_dir.exists())
         self.assertEqual(paths.run_dir, self.base / "run")
         self.assertEqual(paths.log_file, self.base / "log/synology-photos.log")
         self.assertFalse(paths.log_file.exists())
@@ -295,6 +324,8 @@ class InteractiveSetup(SetupFixture):
             "",
             "",
             "Test task",
+            "adaptive",
+            "6",
             "yes",
         ]
         with patch("_syno_photos.scheduler.get_task") as get, patch(
@@ -305,6 +336,7 @@ class InteractiveSetup(SetupFixture):
         change.assert_not_called()
         paths = settings.load(output)
         self.assertEqual(paths.scheduler_task, "Test task")
+        self.assertEqual(paths.verification, settings.Verification("adaptive", 6))
         self.assertEqual(paths.run_dir, base / "run")
         self.assertEqual(paths.manifest_dir, base / "etc/syno_photos_manifests")
 
