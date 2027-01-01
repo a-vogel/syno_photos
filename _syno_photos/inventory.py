@@ -104,6 +104,7 @@ class _InventoryWalker:  # pylint: disable=too-few-public-methods
             if (
                 final_stat.st_size != opened_stat.st_size
                 or final_stat.st_mtime_ns != opened_stat.st_mtime_ns
+                or final_stat.st_ctime_ns != opened_stat.st_ctime_ns
                 or final_stat.st_ino != opened_stat.st_ino
                 or final_stat.st_dev != opened_stat.st_dev
             ):
@@ -113,6 +114,7 @@ class _InventoryWalker:  # pylint: disable=too-few-public-methods
             self.inventory[relative_path.as_posix()] = {
                 "size": final_stat.st_size,
                 "mtime_ns": final_stat.st_mtime_ns,
+                "ctime_ns": final_stat.st_ctime_ns,
                 "sha256": digest.hexdigest(),
                 "device": final_stat.st_dev,
                 "inode": final_stat.st_ino,

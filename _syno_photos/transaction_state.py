@@ -31,6 +31,7 @@ from .filesystem import (
     verify_file_metadata,
 )
 from .journal_store import (
+    recovery_fingerprint,
     set_journal_state,
     write_sync_journal,
 )
@@ -67,7 +68,7 @@ def _stage_operation_backup(transaction_dir, operation, journal_operation, journ
     verify_file_metadata(backup, expected)
     verify_file_metadata(destination, expected)
     journal_operation["backup_path"] = str(backup)
-    journal_operation["backup_metadata"] = expected
+    journal_operation["backup_metadata"] = journal_operation["expected_destination"]
     journal_operation["state"] = "staged"
     write_sync_journal(journal)
 
@@ -588,13 +589,9 @@ def _validate_resume_album_inputs(journal, prepared_by_id):
         album = prepared_by_id.get(album_state["album_id"])
         if album is None:
             raise SynoPhotosError("Journal refers to an unconfigured album.")
-        fingerprint = hashlib.sha256(
-            json.dumps(
-                _original_inputs(journal, album_state["album_id"], album),
-                sort_keys=True,
-                separators=(",", ":"),
-            ).encode("utf-8")
-        ).hexdigest()
+        fingerprint = recovery_fingerprint(
+            _original_inputs(journal, album_state["album_id"], album)
+        )
         if fingerprint != album_state["inventory_hash"]:
             raise SynoPhotosError(
                 "Inputs changed during interrupted synchronization; "

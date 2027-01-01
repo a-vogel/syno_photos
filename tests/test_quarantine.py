@@ -1,6 +1,8 @@
 """Portable workflow coverage with real files and simulated DSM system calls."""
 
 import errno
+import hashlib
+import json
 import os
 import subprocess
 import tempfile
@@ -68,6 +70,23 @@ class LocalTests(UnchangedMixin, WorkflowCases, unittest.TestCase):
                 ),
             )
         )
+
+    def test_recovery_fingerprint(self):
+        """Use the original fingerprint even when inode status changes."""
+        path = self.original
+        files = inventory.inventory_directory(self.source)
+        entry = files[path.name]
+        self.assertEqual(entry["ctime_ns"], path.stat().st_ctime_ns)
+        sources = {"primary": files, "upload": {}}
+        original = journal_store.recovery_fingerprint(sources)
+        entry["ctime_ns"] += 1
+        self.assertEqual(original, journal_store.recovery_fingerprint(sources))
+        for metadata in files.values():
+            del metadata["ctime_ns"]
+        encoded = json.dumps(sources, sort_keys=True, separators=(",", ":")).encode()
+        self.assertEqual(original, hashlib.sha256(encoded).hexdigest())
+        entry["sha256"] = "0" * 64
+        self.assertNotEqual(original, journal_store.recovery_fingerprint(sources))
 
     def test_single_scan(self):
         """Enumerate each directory once during inventory."""

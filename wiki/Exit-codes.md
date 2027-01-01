@@ -10,7 +10,7 @@ The setup script and the main commands share these exit codes. Warnings allow pr
 | 10–19 | Warnings |
 | 20–29 | Command-line, permission, configuration, locking and scheduler errors |
 | 30–39 | Filesystem, data integrity and synchronization planning errors |
-| 40–49 | Journal, transaction, recovery and cleanup errors |
+| 40–49 | Journal, transaction, recovery, cleanup and verification cache errors |
 | 90–99 | Other application errors and unexpected internal exceptions |
 
 ## Individual exit codes
@@ -28,6 +28,7 @@ Only the codes listed below are currently assigned.
 | 15 | Interrupted transaction or quarantine recovery detected, attempted or pending |
 | 16 | Deletion planned because a source or upload file disappeared |
 | 17 | Conflicting modifications resolved by synchronization rules |
+| 18 | Verification cache ignored or could not be saved |
 | 20 | Invalid command-line arguments |
 | 21 | Root privileges required |
 | 22 | Installation settings or album configuration discovery or validation failed |
@@ -48,6 +49,7 @@ Only the codes listed below are currently assigned.
 | 43 | Recovery failed or could not proceed |
 | 44 | Rollback incomplete. Inspect the journal and backups before retrying |
 | 45 | Cleanup or resource release failed |
+| 46 | Unsafe verification cache storage or required invalidation failed |
 | 90 | Other application error |
 | 99 | Unexpected internal exception |
 

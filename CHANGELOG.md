@@ -18,6 +18,7 @@ For changes merged into `dev` since the latest release, see the [development cha
 
 ### Development
 
+- Add protected per-album verification cache storage and validate optional verification settings. Sync still reads and hashes every file. ([#20](https://github.com/a-vogel/syno_photos/pull/20))
 - Add a [local wiki exporter](wiki/Development.md#publishing-the-wiki) and validate wiki pages and internal links in CI. ([#14](https://github.com/a-vogel/syno_photos/pull/14))
 
 ## 1.1.1 – 2026-12-29
