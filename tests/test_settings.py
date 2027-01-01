@@ -28,6 +28,9 @@ class SettingsTests(unittest.TestCase):
 
     def test_template(self):
         """Use the installed file as the sole source of data paths."""
+        self.assertEqual(
+            self.template.verification, settings.Verification("adaptive", 24)
+        )
         with patch.object(settings, "DEFAULT_CONFIG", self.path):
             self.assertEqual(settings.load().project_root, Path("/volume1/Projects"))
 
