@@ -31,8 +31,9 @@ For a new installation, run the following command without copying the JSON templ
 2. Enter both existing media roots relative to the data volume, for example `Projects` and `photo`. Setup does not create DSM shares.
 3. Review the settings filename and separate album, manifest, runtime and log paths. Keep them outside both media trees. The runtime directory must stay on the data volume. If the base is on a different volume, the runtime default is `custom/run` on the data volume.
 4. Leave the optional task name blank to manage scheduling manually. Entering the name of an existing idle root task enables [scheduler management](Scheduling.md#optional-scheduler-management) for later album operations. Setup only checks the task.
-5. Review the JSON and directory plan. Enter at `[y/N]` cancels. Type `y` to recheck the plan, create directories and save the settings. New administrative directories and the settings directory use `root:root` and `0700`. The settings file uses `0600`.
-6. Use the printed `create` command for your first album. Keep its `--config` argument, if present, for future manual and scheduled runs.
+5. Choose [file verification](Configuration.md#file-verification). Press Enter twice to accept `adaptive` and a full check interval of 24 hours. Choose `full` to read every file on every sync and skip the interval prompt.
+6. Review the JSON and directory plan. Enter at `[y/N]` cancels. Type `y` to recheck the plan, create directories and save the settings. New administrative directories and the settings directory use `root:root` and `0700`. The settings file uses `0600`.
+7. Use the printed `create` command for your first album. Keep its `--config` argument, if present, for future manual and scheduled runs.
 
 With `--interactive`, an explicit `--config /absolute/path/to/syno_photos.json` selects the new file and skips the filename prompt. Setup refuses to overwrite an existing file. If setup stops before saving, check for directories already created before retrying.
 

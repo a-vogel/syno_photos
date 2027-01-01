@@ -229,6 +229,8 @@ sys.exit(cli.main())
                     "",
                     "",
                     "",
+                    "",
+                    "",
                 ]
             )
             + "\n"
@@ -255,6 +257,8 @@ sys.exit(cli.main())
         self.assertEqual(paths.photos_root, self.photos)
         self.assertEqual(paths.run_dir, base / "run")
         self.assertIsNone(paths.scheduler_task)
+        self.assertEqual(paths.verification, settings.Verification("adaptive", 24))
+        self.assertFalse(paths.cache_dir.exists())
         self.assertFalse(paths.log_file.exists())
         for path in (
             output.parent,

@@ -11,6 +11,7 @@ For changes merged into `dev` since the latest release, see the [development cha
 
 ### Changed
 
+- [Interactive setup](wiki/Installation.md#interactive-setup) and the [settings template](syno_photos.json) now default to adaptive verification with a 24-hour full check interval. Choose `full` during setup to hash every file on every sync. Existing settings files are left untouched. ([#22](https://github.com/a-vogel/syno_photos/pull/22))
 - [Unchanged sync runs](wiki/Synchronization.md#runs-without-changes) skip journal and backup creation when no media or manifest updates are needed. ([#19](https://github.com/a-vogel/syno_photos/pull/19))
 - Initialization and sync now skip [AppleDouble files, Windows metadata and temporary files](wiki/Synchronization.md#excluded-files) matching `._*`, `Thumbs.db`, `desktop.ini`, `*.part` or `*.tmp`. The next successful sync removes their manifest entries and leaves the files in place. Finish interrupted transactions before upgrading. ([#18](https://github.com/a-vogel/syno_photos/pull/18))
 - [Album renaming](wiki/Renaming-albums.md) and rollback now explain why you should disable affected Photo Requests first. Existing links can recreate the old folder and save uploads outside the synchronized album. ([#15](https://github.com/a-vogel/syno_photos/pull/15))

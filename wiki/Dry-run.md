@@ -29,6 +29,12 @@ With a settings file in place, preview the relevant step below.
 /bin/python3 -B /volume1/custom/scripts/sbin/syno_photos.py sync --dry-run
 ```
 
+The sync preview follows your [verification mode](Configuration.md#file-verification). To read and hash every inventoried file regardless of cache state, use this alternative. Neither preview writes the cache or advances the full check interval.
+
+```sh
+/bin/python3 -B /volume1/custom/scripts/sbin/syno_photos.py sync --full-check --dry-run
+```
+
 For an existing album, preview a rename with the first command. Use the second command only if a rename was interrupted. Neither preview pauses a scheduled task or asks for confirmation.
 
 ```sh
