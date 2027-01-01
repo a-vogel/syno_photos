@@ -14,9 +14,27 @@ After [initialization](Albums.md#initialize-an-album), run `check` (the default 
 
 Review the [log](Scheduling.md#logs-and-log-rotation) and [exit code](Exit-codes.md) before enabling the [scheduled task](Scheduling.md).
 
+## File verification
+
+Every sync scans the configured folders. The [verification mode](Configuration.md#file-verification) determines when the script reads file contents.
+
+- **Full** calculates SHA-256 for every inventoried file on every sync.
+- **Adaptive** starts with a full scan. For each album, it checks the configuration, manifest and relative paths, then compares device, inode, size, modification time and status change time on both the source and Photos sides. Only a complete match with a valid, unexpired record allows reuse of the manifest hashes.
+- A mismatch, a missing record or an expired interval triggers a full scan of the affected album. Other albums can still use their records. Files whose status changed within two seconds of the scan are too recent for reuse. After media or manifest changes, expect another full scan before reuse resumes.
+
+**A content change that leaves all checked metadata unchanged can escape detection until the next full scan.** Choose full mode if every sync must detect such changes. Initialization, recovery and file operations retain their content checks.
+
+For a one-time full scan of all albums, run the following command. This is a regular sync and can change or delete media. Use the [full preview](Dry-run.md) to inspect the plan first.
+
+```sh
+/bin/python3 /volume1/custom/scripts/sbin/syno_photos.py sync --full-check
+```
+
+The log reports how many albums used cached hashes and how many received a full scan. Only a successful regular sync can refresh a record after a stable full scan. Cache hits and previews leave the previous full check time unchanged.
+
 ## Runs without changes
 
-Every sync still scans the configured folders and checks file contents with SHA-256. If no media operations are planned and every planned manifest matches the validated manifest on disk, the log reports `Skipping transaction` and `0 manifests committed`. The run creates no new journal or transaction backups. Existing warnings still affect the exit code.
+If no media operations are planned and every planned manifest matches the validated manifest on disk, the log reports `Skipping transaction` and `0 manifests committed`. The run creates no new journal or transaction backups. Existing warnings still affect the exit code.
 
 Zero copies and deletions alone do not guarantee this outcome. For example, a new identical file on both sides still needs a manifest entry. If any album needs an update, sync uses the regular transaction for all albums. Recovery of interrupted transactions takes precedence.
 

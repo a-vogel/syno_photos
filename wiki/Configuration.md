@@ -85,7 +85,7 @@ The seven path keys below are required. Paths must not contain `..` components.
 | `volume_root` | Absolute, e.g. `/volume2` | Shared Btrfs data volume. Use `/volume` followed by a positive integer. |
 | `project_root` | Relative to `volume_root` | Allowed root for project folders on the SMB share |
 | `photos_root` | Relative to `volume_root` | Shared Photos data folder, independent of the package installation path |
-| `run_dir` | Relative to `volume_root` | Directory for `syno_photos.flock`, `syno_photos.journal.json` and transaction backups |
+| `run_dir` | Relative to `volume_root` | Directory for `syno_photos.flock`, `syno_photos.journal.json`, transaction backups and the verification cache |
 | `album_config_dir` | Absolute | Directory containing only album configuration JSON files |
 | `manifest_dir` | Absolute | Directory for manifests and their backups |
 | `log_file` | Absolute | Full path including the log filename. Adjust external log rotation accordingly. |
@@ -104,6 +104,28 @@ Missing, unreadable or invalid settings stop the command with exit code 22 befor
 
 Manifests record absolute source paths. Changing `volume_root` does not move files or update manifests. A mismatch stops validation.
 
+
+## File verification
+
+The [JSON template](../syno_photos.json) and [interactive setup](Installation.md#interactive-setup) use these defaults for new installations. To opt in on an existing installation, add this top-level property to the settings object.
+
+```json
+{
+  "verification": {
+    "mode": "adaptive",
+    "full_check_interval_hours": 24
+  }
+}
+```
+
+| Setting | Effect |
+| --- | --- |
+| `verification.mode` | Required when the object is present. Choose `adaptive` to reuse verified hashes for unchanged albums or `full` to calculate SHA-256 for every inventoried file on every sync. |
+| `verification.full_check_interval_hours` | Optional positive integer, default `24`. In adaptive mode the first sync after the interval expires performs a full scan of that album. The interval does not start a scheduled task. |
+
+**Omitting the entire `verification` object keeps full verification.** Running setup with an existing file leaves that file unchanged. See [how sync verifies files](Synchronization.md#file-verification) for limitations and one-time full checks.
+
+Adaptive sync stores disposable records under `run_dir/syno_photos_cache/` as needed. Keep this directory private (`root:root`, `0700`, files `0600`). Reserve it for the script. A missing record causes a full scan. An invalid record or a failed optional save can produce warning 18. Unsafe storage or a failed required invalidation stops the operation with [exit code 46](Exit-codes.md).
 
 ## Optional scheduler settings
 
