@@ -6,8 +6,8 @@ For changes merged into `dev` since the latest release, see the [development cha
 
 ### Added
 
-- Set `verification.mode` to `adaptive` to reuse verified hashes for unchanged albums. A metadata change triggers a full album scan. Changes invisible to metadata checks may go undetected until the next full scan. Existing configurations without this setting keep full SHA-256 verification.
-- Use `sync --full-check` to force a full scan, including during a dry run. Adaptive mode schedules a full check for each album every 24 hours by default. Set `verification.full_check_interval_hours` to a positive integer to change the interval. Previews never refresh the cache.
+- Set `verification.mode` to `adaptive` to reuse verified hashes for unchanged albums. A metadata change triggers a full album scan. Changes invisible to metadata checks may go undetected until the next full scan. Existing configurations without this setting keep full SHA-256 verification. ([#21](https://github.com/a-vogel/syno_photos/pull/21))
+- Use `sync --full-check` to force a full scan, including during a dry run. Adaptive mode schedules a full check for each album every 24 hours by default. Set `verification.full_check_interval_hours` to a positive integer to change the interval. Previews never refresh the cache. ([#21](https://github.com/a-vogel/syno_photos/pull/21))
 
 ### Changed
 
