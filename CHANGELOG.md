@@ -18,6 +18,8 @@ For changes merged into `dev` since the latest release, see the [development cha
 
 ### Fixed
 
+- Sync warnings for deletions and resolved conflicts now include the album name alongside the relative file path so you can identify the affected album in DSM task emails.
+
 - Routine source updates and Photos-only edits to uploads no longer trigger conflict warning 17. Synchronization directions and conflict resolution stay the same. ([#17](https://github.com/a-vogel/syno_photos/pull/17))
 - Sync summaries now count matching new files and identical edits on both sides as unchanged. ([#17](https://github.com/a-vogel/syno_photos/pull/17))
 - Empty primary and secondary folders no longer block synchronization of all albums when the manifest tracks no files from those folders. Missing folders and empty sources with tracked files still stop the run. ([#16](https://github.com/a-vogel/syno_photos/pull/16))
