@@ -4,9 +4,14 @@ For changes merged into `dev` since the latest release, see the [development cha
 
 ## Unreleased
 
+### Added
+
+- Set `verification.mode` to `adaptive` to reuse verified hashes for unchanged albums. A metadata change triggers a full album scan. Changes invisible to metadata checks may go undetected until the next full scan. Existing configurations without this setting keep full SHA-256 verification. ([#21](https://github.com/a-vogel/syno_photos/pull/21))
+- Use `sync --full-check` to force a full scan, including during a dry run. Adaptive mode schedules a full check for each album every 24 hours by default. Set `verification.full_check_interval_hours` to a positive integer to change the interval. Previews never refresh the cache. ([#21](https://github.com/a-vogel/syno_photos/pull/21))
+
 ### Changed
 
-- [Unchanged sync runs](wiki/Synchronization.md#runs-without-changes) skip journal and backup creation when no media or manifest updates are needed. Full SHA-256 checks still run. ([#19](https://github.com/a-vogel/syno_photos/pull/19))
+- [Unchanged sync runs](wiki/Synchronization.md#runs-without-changes) skip journal and backup creation when no media or manifest updates are needed. ([#19](https://github.com/a-vogel/syno_photos/pull/19))
 - Initialization and sync now skip [AppleDouble files, Windows metadata and temporary files](wiki/Synchronization.md#excluded-files) matching `._*`, `Thumbs.db`, `desktop.ini`, `*.part` or `*.tmp`. The next successful sync removes their manifest entries and leaves the files in place. Finish interrupted transactions before upgrading. ([#18](https://github.com/a-vogel/syno_photos/pull/18))
 - [Album renaming](wiki/Renaming-albums.md) and rollback now explain why you should disable affected Photo Requests first. Existing links can recreate the old folder and save uploads outside the synchronized album. ([#15](https://github.com/a-vogel/syno_photos/pull/15))
 
@@ -18,7 +23,7 @@ For changes merged into `dev` since the latest release, see the [development cha
 
 ### Development
 
-- Add protected per-album verification cache storage and validate optional verification settings. Sync still reads and hashes every file. ([#20](https://github.com/a-vogel/syno_photos/pull/20))
+- Add protected per-album verification cache storage and validate optional verification settings. ([#20](https://github.com/a-vogel/syno_photos/pull/20))
 - Add a [local wiki exporter](wiki/Development.md#publishing-the-wiki) and validate wiki pages and internal links in CI. ([#14](https://github.com/a-vogel/syno_photos/pull/14))
 
 ## 1.1.1 – 2026-12-29

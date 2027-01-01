@@ -237,3 +237,13 @@ def invalidate(album_id):
         if _exists(directory, name):
             os.unlink(name, dir_fd=directory)
             os.fsync(directory)
+
+
+@failure_code(ExitCode.ERROR_CACHE)
+def invalidate_if_present(album_id):
+    """Also retire records retained across a switch back to full mode."""
+    try:
+        settings.current.cache_dir.lstat()
+    except FileNotFoundError:
+        return
+    invalidate(album_id)

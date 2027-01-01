@@ -18,11 +18,13 @@ from _syno_photos import (
     journal_store,
     manifests,
     transaction_state,
+    verification_cache,
     workflows,
 )
 from _syno_photos import local_quarantine as local
 from _syno_photos.common import SynoPhotosError
 from _syno_photos.exit_codes import ExitCode
+from tests.adaptive_cases import AdaptiveMixin
 from tests.dsm_transactions import UnchangedMixin, WorkflowCases
 
 
@@ -41,12 +43,19 @@ def rename(source, name, target, new):
     os.rename(name, new, src_dir_fd=source, dst_dir_fd=target)
 
 
-class LocalTests(UnchangedMixin, WorkflowCases, unittest.TestCase):
+class LocalTests(AdaptiveMixin, UnchangedMixin, WorkflowCases, unittest.TestCase):
     """Run all portable scenarios without root, a NAS or Btrfs."""
 
     def setUp(self):
         volume = Path(tempfile.gettempdir()).resolve()
         self._make_tree(volume, [volume] * 3)
+        self.enter_patch(
+            patch.object(
+                verification_cache,
+                "ROOT",
+                (os.geteuid(), self.paths.run_dir.stat().st_gid),
+            )
+        )
         for module, name in (
             (filesystem, "enforce_inherited_synology_acl"),
             (local, "_protect"),

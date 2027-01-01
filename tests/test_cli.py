@@ -30,7 +30,7 @@ cli.warn_stale_journal_temps = lambda: None
 """
 
 
-class CliTests(unittest.TestCase):
+class CliFixture(unittest.TestCase):
     """Check process status and both output streams for each invocation."""
 
     def setUp(self):
@@ -69,6 +69,32 @@ class CliTests(unittest.TestCase):
             check=False,
             capture_output=True,
         )
+
+
+class VerificationCliTests(CliFixture):
+    """Check integration with adaptive verification."""
+
+    def test_full_check(self):
+        """Forward the override only for sync, with either preview spelling."""
+        script = """
+def sync(dry_run, full_check):
+    print(dry_run, full_check)
+cli.synchronize_all = sync
+"""
+        for args, expected in (
+            (["sync"], "False False"),
+            (["sync", "--full-check"], "False True"),
+            (["sync", "--dry-run", "--full-check"], "True True"),
+            (["--dry-run", "sync", "--full-check"], "True True"),
+        ):
+            result = self.invoke(script, *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(expected, result.stdout)
+        self.assertEqual(self.invoke(script, "check", "--full-check").returncode, 20)
+
+
+class CliTests(CliFixture):
+    """Check Cli behavior."""
 
     def test_external_log_rotation(self):
         """Follow the replacement file without losing or duplicating records."""
@@ -235,7 +261,7 @@ scheduler.get_task = lambda name: scheduler.Task(name, 42, True)
         """Check the sync command through the scheduler shell."""
         result = self.invoke(
             """
-def sync(dry_run):
+def sync(dry_run, full_check):
     logging.info('start')
     warn(ExitCode.WARN_JOURNAL_TEMP, 'stale journal')
     raise OSError('disk error')

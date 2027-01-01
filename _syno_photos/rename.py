@@ -4,7 +4,7 @@ import logging
 import os
 from contextlib import contextmanager
 
-from . import config, settings
+from . import config, settings, verification_cache
 from . import rename_transaction as transaction
 from .common import SynoPhotosError
 from .exit_codes import ExitCode
@@ -64,6 +64,7 @@ def _confirmed(plan, recover, config_file):
 
 def _apply(plan, recover, guard):
     try:
+        verification_cache.invalidate_if_present(plan.identifier)
         if recover:
             transaction.rollback(plan)
         else:
