@@ -66,7 +66,8 @@ def _plan_source_owned_file(relative_path, source_entry, photos_entry, old_hash,
         if photos_entry:
             warn(
                 ExitCode.WARN_DELETE,
-                "Source file deleted; Photos copy will be removed: %s",
+                "[%s] Source file deleted; Photos copy will be removed: %s",
+                plan["manifest"]["album"],
                 relative_path,
             )
             plan["delete_from_photos"].append(
@@ -80,7 +81,8 @@ def _plan_source_owned_file(relative_path, source_entry, photos_entry, old_hash,
         if photos_entry is not None and photos_entry["sha256"] != old_hash:
             warn(
                 ExitCode.WARN_CONFLICT_RESOLVED,
-                "Source wins over Photos modification: %s",
+                "[%s] Source wins over Photos modification: %s",
+                plan["manifest"]["album"],
                 relative_path,
             )
         plan["copy_to_photos"].append(
@@ -103,7 +105,8 @@ def _plan_upload_owned_file(relative_path, source_entry, photos_entry, old_hash,
         if photos_entry:
             warn(
                 ExitCode.WARN_DELETE,
-                "Upload deleted; Photos copy will be removed: %s",
+                "[%s] Upload deleted; Photos copy will be removed: %s",
+                plan["manifest"]["album"],
                 relative_path,
             )
             plan["delete_from_photos"].append(
@@ -121,7 +124,8 @@ def _plan_upload_owned_file(relative_path, source_entry, photos_entry, old_hash,
         if upload_metadata["sha256"] != old_hash:
             warn(
                 ExitCode.WARN_CONFLICT_RESOLVED,
-                "Photos wins over Uploads modification: %s",
+                "[%s] Photos wins over Uploads modification: %s",
+                plan["manifest"]["album"],
                 relative_path,
             )
         plan["copy_to_uploads"].append(
@@ -186,6 +190,7 @@ def build_sync_plan(manifest, source_inventories, photos_inventory):
     }
     new_manifest = dict(manifest)
     new_manifest["files"] = {}
+    plan["manifest"] = new_manifest
     current_sources = _collect_source_paths(source_inventories)
     all_paths = sorted(
         set(manifest["files"]) | set(current_sources) | set(photos_inventory)
@@ -214,7 +219,6 @@ def build_sync_plan(manifest, source_inventories, photos_inventory):
         if manifest_entry is not None:
             new_manifest["files"][relative_path] = manifest_entry
 
-    plan["manifest"] = new_manifest
     return plan
 
 

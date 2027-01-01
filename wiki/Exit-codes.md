@@ -55,4 +55,6 @@ Only the codes listed below are currently assigned.
 
 All warnings are logged. The highest warning code wins. Errors take precedence over warnings. When configuration validation reports several failures, the first failure determines the code. An incomplete rollback takes precedence over the original failure.
 
+For codes 16 and 17, each warning includes the album name in brackets and the relative file path, even when the scheduler suppresses standard output.
+
 [Wiki home](Home.md)

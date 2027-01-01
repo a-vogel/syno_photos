@@ -25,7 +25,7 @@ class EmptySourceTests(unittest.TestCase):
             folder = self.root / name
             folder.mkdir()
             sources[name] = {"kind": name.partition("_")[0], "path": str(folder)}
-        self.manifest = {"sources": sources, "files": {}}
+        self.manifest = {"album": "Sample", "sources": sources, "files": {}}
 
     def plan(self):
         """Use the same inventory and plan as a scheduled sync."""
@@ -106,7 +106,9 @@ class SyncPlanningTests(unittest.TestCase):
         status = RunStatus()
         logging.root.addFilter(status)
         try:
-            plan = planning.build_sync_plan({"files": files}, sources, photos)
+            plan = planning.build_sync_plan(
+                {"album": "Sample", "files": files}, sources, photos
+            )
         finally:
             logging.root.removeFilter(status)
 
@@ -197,5 +199,7 @@ class SyncPlanningTests(unittest.TestCase):
             with self.subTest(sources=sources), self.assertRaises(
                 SynoPhotosError
             ) as err:
-                planning.build_sync_plan({"files": files}, sources, photos)
+                planning.build_sync_plan(
+                    {"album": "Sample", "files": files}, sources, photos
+                )
             self.assertEqual(err.exception.code, ExitCode.ERROR_CONFLICT)
