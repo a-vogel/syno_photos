@@ -29,7 +29,7 @@ def _move(parent, old, destination, new):
     os.rename(old, new, src_dir_fd=parent, dst_dir_fd=destination)
 
 
-class RenameTests(AlbumFixture):
+class RenameFixture(AlbumFixture):
     """Use a private initialized album with a pre-existing manifest backup."""
 
     def setUp(self):
@@ -75,6 +75,23 @@ class RenameTests(AlbumFixture):
         """Drive the public interactive workflow."""
         with patch("builtins.input", side_effect=answers):
             rename.rename_album("id", preview, recover, None)
+
+
+class VerificationRenameTests(RenameFixture):
+    """Check integration with adaptive verification."""
+
+    def test_verification_cache(self):
+        """Invalidate only after confirmation and before the rename."""
+        with patch.object(rename.verification_cache, "invalidate_if_present") as retire:
+            self.run_rename("New", preview=True)
+            self.run_rename("New", "")
+            retire.assert_not_called()
+            self.run_rename("New", "yes")
+            retire.assert_called_once_with("id")
+
+
+class RenameTests(RenameFixture):
+    """Check Rename behavior."""
 
     def test_surrounding_quotes(self):
         """Retry accidental quotes and keep intentional ones on confirmation."""

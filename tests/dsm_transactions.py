@@ -19,6 +19,7 @@ from _syno_photos import (
 from _syno_photos import local_quarantine as local
 from _syno_photos.common import SynoPhotosError
 from _syno_photos.exit_codes import ExitCode
+from tests.adaptive_cases import AdaptiveMixin
 
 
 class UnchangedMixin:
@@ -526,7 +527,7 @@ class WorkflowCases:  # pylint: disable=no-member,too-many-instance-attributes
         self.assertFalse(self.paths.journal_file.exists())
 
 
-class NativeDSM(UnchangedMixin, WorkflowCases, unittest.TestCase):
+class NativeDSM(AdaptiveMixin, UnchangedMixin, WorkflowCases, unittest.TestCase):
     """Run only on the two designated test shares and private test tree."""
 
     def setUp(self):

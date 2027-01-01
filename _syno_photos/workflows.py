@@ -7,7 +7,7 @@ from itertools import chain
 from pathlib import Path
 
 from . import local_quarantine as local
-from . import settings
+from . import settings, verification_cache
 from .common import (
     MANIFEST_BACKUP_SUFFIX,
     SynoPhotosError,
@@ -60,6 +60,7 @@ from .transaction_state import (
     rollback_sync_journal,
     stage_transaction_backups,
 )
+from .verification import VerificationRun
 
 
 @failure_code(ExitCode.ERROR_CLEANUP)
@@ -214,24 +215,31 @@ def _check_resume_files(journal):
 
 def _manifests_unchanged(prepared):
     """Check the complete plan and revalidate the on-disk snapshot before skipping."""
-    if any(album["plan"]["manifest"] != album["manifest"] for album in prepared):
-        return False
-
+    unchanged = True
     for album in prepared:
+        if album["plan"]["manifest"] != album["manifest"]:
+            unchanged = False
         config = album["config"]
         if load_validated_manifest(config) != album["manifest"]:
             raise SynoPhotosError(
                 f"Manifest changed during synchronization: {get_manifest_path(config)}",
                 ExitCode.ERROR_MANIFEST,
             )
-    return True
+    return unchanged
 
 
-def synchronize_all(dry_run=False):
+def synchronize_all(dry_run=False, full_check=False):
     """Validate and synchronize all configured albums as one transaction."""
     logging.info("Starting synchronization of all albums.")
     existing_journal = load_sync_journal()
     _reject_initialize_journal(existing_journal)
+    if existing_journal and not dry_run:
+        for item in existing_journal["albums"]:
+            if not isinstance(item.get("album_id"), str):
+                raise SynoPhotosError(
+                    "Missing recovery album ID.", ExitCode.ERROR_JOURNAL
+                )
+            verification_cache.invalidate_if_present(item["album_id"])
     if existing_journal and (
         existing_journal["state"] in ("prepared", "rolling_back")
         or _cleanup_pending(existing_journal)
@@ -248,7 +256,16 @@ def synchronize_all(dry_run=False):
         _check_resume_files(existing_journal)
 
     # Inventory and operation validation remain a read-only preflight.
-    prepared = prepare_sync_all(configs=configs)
+    verification = VerificationRun(
+        settings.current.verification, full_check or bool(existing_journal)
+    )
+    prepared = prepare_sync_all(configs=configs, scan=verification.scan)
+    logging.info(
+        "Verification completed: %d albums, %d cached, %d fully verified.",
+        len(prepared),
+        verification.hits,
+        len(prepared) - verification.hits,
+    )
     if unfinished_journal:
         if dry_run:
             raise SynoPhotosError(
@@ -267,12 +284,15 @@ def synchronize_all(dry_run=False):
         )
         return len(validated_operations)
 
-    if not operations and _manifests_unchanged(prepared):
+    if _manifests_unchanged(prepared) and not operations:
         logging.info("No media or manifest changes detected. Skipping transaction.")
         logging.info("Synchronization completed: 0 operations, 0 manifests committed.")
-        return 0
-
-    return _run_sync_transaction(prepared, operations, validated_operations)
+        count = 0
+    else:
+        verification.before_transaction(prepared)
+        count = _run_sync_transaction(prepared, operations, validated_operations)
+    verification.finish()
+    return count
 
 
 @failure_code(ExitCode.ERROR_MANIFEST)
@@ -349,6 +369,7 @@ def _prepare_initial_transaction(config, manifest, sync_operations, inventory_st
             ),
         }
     ]
+    verification_cache.invalidate_if_present(config["config_path"].stem)
     journal = build_sync_journal(prepared, sync_operations)
     journal["workflow"] = "initialize"
     journal["initialization_album_id"] = config["config_path"].stem
@@ -434,6 +455,7 @@ def _resume_interrupted_initialization(config, identifier, journal, dry_run):
             "An unfinished transaction journal belongs to another operation."
         )
 
+    verification_cache.invalidate_if_present(identifier)
     if _cleanup_pending(journal):
         _resume_cleanup(journal, [config])
         return True
