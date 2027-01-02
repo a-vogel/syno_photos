@@ -2,12 +2,12 @@
 
 For changes merged into `dev` since the latest release, see the [development changelog](https://github.com/a-vogel/syno_photos/blob/dev/CHANGELOG.md).
 
-## Unreleased
+## 1.2.0 – 2027-01-02
 
 ### Added
 
 - Set `verification.mode` to `adaptive` to reuse verified hashes for unchanged albums. A metadata change triggers a full album scan. Changes invisible to metadata checks may go undetected until the next full scan. Existing configurations without this setting keep full SHA-256 verification. ([#21](https://github.com/a-vogel/syno_photos/pull/21))
-- Use `sync --full-check` to force a full scan, including during a dry run. Adaptive mode schedules a full check for each album every 24 hours by default. Set `verification.full_check_interval_hours` to a positive integer to change the interval. Previews never refresh the cache. ([#21](https://github.com/a-vogel/syno_photos/pull/21))
+- Use `sync --full-check` to force a full scan, including during a dry run. In adaptive mode, the first sync after the verification interval expires performs a full check of the album. The default interval is 24 hours. Set `verification.full_check_interval_hours` to a positive integer to change the interval. Previews never refresh the cache. ([#21](https://github.com/a-vogel/syno_photos/pull/21))
 
 ### Changed
 
@@ -19,7 +19,6 @@ For changes merged into `dev` since the latest release, see the [development cha
 ### Fixed
 
 - Sync warnings for deletions and resolved conflicts now include the album name alongside the relative file path so you can identify the affected album in DSM task emails. ([#23](https://github.com/a-vogel/syno_photos/pull/23))
-
 - Routine source updates and Photos-only edits to uploads no longer trigger conflict warning 17. Synchronization directions and conflict resolution stay the same. ([#17](https://github.com/a-vogel/syno_photos/pull/17))
 - Sync summaries now count matching new files and identical edits on both sides as unchanged. ([#17](https://github.com/a-vogel/syno_photos/pull/17))
 - Empty primary and secondary folders no longer block synchronization of all albums when the manifest tracks no files from those folders. Missing folders and empty sources with tracked files still stop the run. ([#16](https://github.com/a-vogel/syno_photos/pull/16))
