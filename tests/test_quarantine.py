@@ -1,6 +1,8 @@
 """Portable workflow coverage with real files and simulated DSM system calls."""
 
 import errno
+import hashlib
+import json
 import os
 import subprocess
 import tempfile
@@ -16,12 +18,14 @@ from _syno_photos import (
     journal_store,
     manifests,
     transaction_state,
+    verification_cache,
     workflows,
 )
 from _syno_photos import local_quarantine as local
 from _syno_photos.common import SynoPhotosError
 from _syno_photos.exit_codes import ExitCode
-from tests.dsm_transactions import WorkflowCases
+from tests.adaptive_cases import AdaptiveMixin
+from tests.dsm_transactions import UnchangedMixin, WorkflowCases
 
 
 def clone(target, command, source):
@@ -39,12 +43,19 @@ def rename(source, name, target, new):
     os.rename(name, new, src_dir_fd=source, dst_dir_fd=target)
 
 
-class LocalTests(WorkflowCases, unittest.TestCase):
+class LocalTests(AdaptiveMixin, UnchangedMixin, WorkflowCases, unittest.TestCase):
     """Run all portable scenarios without root, a NAS or Btrfs."""
 
     def setUp(self):
         volume = Path(tempfile.gettempdir()).resolve()
-        self.make_tree(volume, [volume] * 3)
+        self._make_tree(volume, [volume] * 3)
+        self.enter_patch(
+            patch.object(
+                verification_cache,
+                "ROOT",
+                (os.geteuid(), self.paths.run_dir.stat().st_gid),
+            )
+        )
         for module, name in (
             (filesystem, "enforce_inherited_synology_acl"),
             (local, "_protect"),
@@ -68,6 +79,23 @@ class LocalTests(WorkflowCases, unittest.TestCase):
                 ),
             )
         )
+
+    def test_recovery_fingerprint(self):
+        """Use the original fingerprint even when inode status changes."""
+        path = self.original
+        files = inventory.inventory_directory(self.source)
+        entry = files[path.name]
+        self.assertEqual(entry["ctime_ns"], path.stat().st_ctime_ns)
+        sources = {"primary": files, "upload": {}}
+        original = journal_store.recovery_fingerprint(sources)
+        entry["ctime_ns"] += 1
+        self.assertEqual(original, journal_store.recovery_fingerprint(sources))
+        for metadata in files.values():
+            del metadata["ctime_ns"]
+        encoded = json.dumps(sources, sort_keys=True, separators=(",", ":")).encode()
+        self.assertEqual(original, hashlib.sha256(encoded).hexdigest())
+        entry["sha256"] = "0" * 64
+        self.assertNotEqual(original, journal_store.recovery_fingerprint(sources))
 
     def test_single_scan(self):
         """Enumerate each directory once during inventory."""
@@ -161,6 +189,58 @@ class LocalTests(WorkflowCases, unittest.TestCase):
                 workflows.synchronize_all()
         self.assertTrue(os.path.samestat(before, self.photo.stat()))
         self.assertEqual(self.journal()["state"], "rolled_back")
+
+    def test_legacy_excluded_operation(self):
+        """Do not resume an older Photos-to-Uploads copy of a sidecar."""
+        self.initialize()
+        extra = self.target / "._item.jpg"
+        extra.write_bytes(b"resource")
+        with patch.object(
+            inventory, "is_excluded_file", return_value=False
+        ), patch.object(
+            workflows, "execute_sync_operations", side_effect=KeyboardInterrupt
+        ), self.assertRaises(
+            KeyboardInterrupt
+        ):
+            workflows.synchronize_all()
+        before = self.journal()
+        with self.assertRaises(SynoPhotosError) as error:
+            workflows.synchronize_all()
+        self.assertEqual(error.exception.code, ExitCode.ERROR_RECOVERY)
+        self.assertEqual(self.journal(), before)
+        self.assertFalse((self.upload / extra.name).exists())
+        self.assertEqual(extra.read_bytes(), b"resource")
+
+    def test_legacy_excluded_initial_manifest(self):
+        """Protect a pending initial manifest even without metadata copies."""
+        for folder in (self.source, self.target):
+            (folder / "legacy.tmp").write_bytes(b"old")
+        with patch.object(
+            inventory, "is_excluded_file", return_value=False
+        ), patch.object(
+            workflows, "commit_sync_manifests", side_effect=KeyboardInterrupt
+        ), self.assertRaises(
+            KeyboardInterrupt
+        ):
+            workflows.initialize_album("album")
+        before = self.journal()
+        with self.assertRaisesRegex(SynoPhotosError, "previous version"):
+            workflows.initialize_album("album")
+        self.assertEqual(self.journal(), before)
+
+    def test_excluded_files_during_resume(self):
+        """A new ignored file does not invalidate a current recovery fingerprint."""
+        self.initialize()
+        self.original.write_bytes(b"updated")
+        with patch.object(
+            workflows, "commit_sync_manifests", side_effect=KeyboardInterrupt
+        ), self.assertRaises(KeyboardInterrupt):
+            workflows.synchronize_all()
+        (self.source / "new.tmp").touch()
+        workflows.synchronize_all()
+        self.assertFalse((self.target / "new.tmp").exists())
+        self.assertEqual(self.photo.read_bytes(), b"updated")
+        self.assertFalse(self.paths.journal_file.exists())
 
     def test_old_journal(self):
         """Never adopt an old in-progress journal."""

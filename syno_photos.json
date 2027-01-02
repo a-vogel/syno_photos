@@ -6,5 +6,9 @@
   "album_config_dir": "/volume1/custom/etc/syno_photos_albums",
   "manifest_dir": "/volume1/custom/etc/syno_photos_manifests",
   "log_file": "/volume1/custom/log/synology-photos.log",
-  "scheduler_task": null
+  "scheduler_task": null,
+  "verification": {
+    "mode": "adaptive",
+    "full_check_interval_hours": 24
+  }
 }

@@ -63,6 +63,33 @@ def _share(volume, value):
     return path
 
 
+def _verification():
+    def mode(value):
+        if value.lower() not in ("adaptive", "full"):
+            raise ValueError("Choose adaptive or full.")
+        return value.lower()
+
+    def hours(value):
+        if not value.isascii() or not value.isdecimal() or int(value) < 1:
+            raise ValueError("Enter a positive whole number of hours.")
+        return int(value)
+
+    print(
+        "Adaptive sync reuses hashes for unchanged metadata. Changes invisible "
+        "to metadata checks can go undetected until the next full scan. "
+        "Full mode reads every file on every sync."
+    )
+    choice = _field("Verification mode (adaptive/full)", "adaptive", mode)
+    options = {"mode": choice}
+    if choice == "adaptive":
+        options["full_check_interval_hours"] = _field(
+            "Full check interval in hours",
+            settings.Verification().full_check_interval_hours,
+            hours,
+        )
+    return options
+
+
 def _task(value):
     if not value:
         return None
@@ -164,6 +191,7 @@ def collect(filename, inspect):
         ),
         "log_file": str(_field("Log file", base / "log/synology-photos.log", log)),
         "scheduler_task": _field("Existing DSM task name", "", _task),
+        "verification": _verification(),
     }
 
 

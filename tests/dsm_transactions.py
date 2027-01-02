@@ -10,6 +10,7 @@ from unittest.mock import patch
 from _syno_photos import (
     execution,
     filesystem,
+    inventory,
     quarantine_management,
     settings,
     transaction_state,
@@ -18,12 +19,115 @@ from _syno_photos import (
 from _syno_photos import local_quarantine as local
 from _syno_photos.common import SynoPhotosError
 from _syno_photos.exit_codes import ExitCode
+from tests.adaptive_cases import AdaptiveMixin
+
+
+class UnchangedMixin:
+    """Exercise the boundary between unchanged and manifest-only syncs."""
+
+    def test_skip_unchanged(self):
+        """Check all media but leave the manifest and transaction storage alone."""
+        self.initialize()
+        manifest = self.paths.manifest_dir / "album.json"
+        before = manifest.stat()
+        with patch.object(workflows, "build_sync_journal") as build, patch.object(
+            inventory, "inventory_directory", wraps=inventory.inventory_directory
+        ) as scan, self.assertLogs(level="INFO") as logs:
+            self.assertEqual(workflows.synchronize_all(), 0)
+        build.assert_not_called()
+        scan.assert_any_call(self.source)
+        scan.assert_any_call(self.target)
+        self.assertIn("Skipping transaction", " ".join(logs.output))
+        self.assertEqual(manifest.stat().st_ino, before.st_ino)
+        self.assertEqual(manifest.stat().st_mtime_ns, before.st_mtime_ns)
+        self.assertFalse(self.paths.journal_file.exists())
+
+    def test_empty_unchanged(self):
+        """An initialized album can also stay empty."""
+        self.original.unlink()
+        (self.source / "keep.jpg").unlink()
+        workflows.initialize_album("album")
+        with patch.object(workflows, "_run_sync_transaction") as run:
+            self.assertEqual(workflows.synchronize_all(), 0)
+        run.assert_not_called()
+
+    def test_multiple_unchanged(self):
+        """A change to just one album still commits the whole group."""
+        self.initialize()
+        configs = self.paths.album_config_dir
+        other = json.loads((configs / "album.json").read_bytes())
+        other.update(name="Other", photos_target="Other")
+        other["primary"]["project"] = "Other"
+        (configs / "other.json").write_text(json.dumps(other), encoding="utf-8")
+        (self.target.parent / "Other").mkdir()
+        project = self.paths.project_root / "Other"
+        for name in ("Output", "Uploads"):
+            (project / name).mkdir(parents=True)
+        workflows.initialize_album("other")
+        with patch.object(
+            workflows, "commit_sync_manifests", wraps=workflows.commit_sync_manifests
+        ) as commit:
+            self.assertEqual(workflows.synchronize_all(), 0)
+            commit.assert_not_called()
+            for folder in (self.source, self.target):
+                (folder / "pair.jpg").write_bytes(b"identical")
+            self.assertEqual(workflows.synchronize_all(), 0)
+            commit.assert_called_once()
+            self.assertEqual(len(commit.call_args[0][0]), 2)
+        manifest = self.paths.manifest_dir / "album.json"
+        self.assertIn("pair.jpg", json.loads(manifest.read_bytes())["files"])
+
+    def test_manifest_changed_after_scan(self):
+        """A concurrent manifest edit must not be reported as an unchanged run."""
+        self.initialize()
+        manifest = self.paths.manifest_dir / "album.json"
+        changed = json.loads(manifest.read_bytes())
+        changed["updated_at"] = "2026-01-01T00:00:00+00:00"
+
+        def edit_manifest(_operations):
+            manifest.write_text(json.dumps(changed), encoding="utf-8")
+
+        with patch.object(local, "preflight", side_effect=edit_manifest):
+            with self.assertRaisesRegex(SynoPhotosError, "Manifest changed") as error:
+                workflows.synchronize_all()
+        self.assertEqual(error.exception.code, ExitCode.ERROR_MANIFEST)
+        self.assertFalse(self.paths.journal_file.exists())
+        self.assertEqual(json.loads(manifest.read_bytes()), changed)
+
+    def test_timestamp_only(self):
+        """A new source timestamp needs a manifest commit without a copy."""
+        self.initialize()
+        stamp = self.original.stat().st_mtime_ns + 2_000_000_000
+        os.utime(self.original, ns=(stamp, stamp))
+        with patch.object(
+            workflows,
+            "execute_sync_operations",
+            wraps=workflows.execute_sync_operations,
+        ) as execute:
+            self.assertEqual(workflows.synchronize_all(), 0)
+            execute.assert_called_once()
+            self.assertEqual(execute.call_args[0][0], [])
+        manifest = self.paths.manifest_dir / "album.json"
+        entry = json.loads(manifest.read_bytes())["files"][self.original.name]
+        self.assertEqual(entry["mtime_ns"], self.original.stat().st_mtime_ns)
+
+    def test_unchanged_warning(self):
+        """Skipping the transaction preserves warnings from the full scan."""
+        self.initialize()
+        (self.target / ".syno_photos_copy_partial.tmp").write_bytes(b"partial")
+        with self.assertLogs(level="INFO") as logs:
+            self.assertEqual(workflows.synchronize_all(), 0)
+        self.assertIn("Skipping transaction", " ".join(logs.output))
+        self.assertIn(
+            ExitCode.WARN_COPY_TEMP,
+            [getattr(record, "exit_code", None) for record in logs.records],
+        )
 
 
 class WorkflowCases:  # pylint: disable=no-member,too-many-instance-attributes
     """Same transaction scenarios with native DSM or emulated system calls."""
 
-    def make_tree(
+    def _make_tree(
         self, volume, roots
     ):  # pylint: disable=attribute-defined-outside-init
         """Use only fresh private subdirectories of the three allowed roots."""
@@ -110,6 +214,38 @@ class WorkflowCases:  # pylint: disable=no-member,too-many-instance-attributes
             self.assertFalse(self.private.exists())
             self.assertFalse(self.paths.journal_file.exists())
             self.assertFalse(self.photo.exists())
+
+    def test_metadata_exclusions(self):
+        """Retire old metadata entries without removing or restoring any files."""
+        self.original.unlink()
+        (self.source / "keep.jpg").unlink()
+        sidecar = self.source / "._media.jpg"
+        sidecar.write_bytes(b"resource")
+        upload = self.target / "desktop.ini"
+        upload.write_bytes(b"settings")
+        # Simulate initialization before these exclusions existed.
+        with patch.object(inventory, "is_excluded_file", return_value=False):
+            workflows.initialize_album("album")
+        manifest = self.paths.manifest_dir / "album.json"
+        before = manifest.read_bytes()
+        self.assertEqual(set(json.loads(before)["files"]), {sidecar.name, upload.name})
+        sidecar.unlink()
+        (self.upload / upload.name).unlink()
+        (self.target / "new.tmp").write_bytes(b"temporary")
+        (self.source / "download.PART").write_bytes(b"incomplete")
+        (self.upload / "Thumbs.db").write_bytes(b"cache")
+        self.assertEqual(workflows.synchronize_all(dry_run=True), 0)
+        self.assertEqual(manifest.read_bytes(), before)
+        self.assertEqual(workflows.synchronize_all(), 0)
+        self.assertEqual(json.loads(manifest.read_bytes())["files"], {})
+        self.assertEqual((self.target / sidecar.name).read_bytes(), b"resource")
+        self.assertEqual(upload.read_bytes(), b"settings")
+        self.assertFalse(sidecar.exists())
+        self.assertFalse((self.upload / upload.name).exists())
+        self.assertFalse((self.upload / "new.tmp").exists())
+        self.assertFalse((self.target / "download.PART").exists())
+        self.assertFalse((self.target / "Thumbs.db").exists())
+        self.assertFalse(self.paths.journal_file.exists())
 
     def test_round_trip(self):
         """Run init, upload, replacement in both directions, deletion and no-op."""
@@ -391,7 +527,7 @@ class WorkflowCases:  # pylint: disable=no-member,too-many-instance-attributes
         self.assertFalse(self.paths.journal_file.exists())
 
 
-class NativeDSM(WorkflowCases, unittest.TestCase):
+class NativeDSM(AdaptiveMixin, UnchangedMixin, WorkflowCases, unittest.TestCase):
     """Run only on the two designated test shares and private test tree."""
 
     def setUp(self):
@@ -407,7 +543,7 @@ class NativeDSM(WorkflowCases, unittest.TestCase):
             raise RuntimeError("Run as root from /volume1/custom/test/<test-build>.")
         if len({root.stat().st_dev for root in roots}) != 3:
             raise RuntimeError("Expected three different subvolumes.")
-        self.make_tree(volume, roots)
+        self._make_tree(volume, roots)
         filesystem.validate_data_volume(self.target, self.source, self.paths.run_dir)
 
     def test_inherited_acl(self):

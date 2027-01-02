@@ -36,6 +36,7 @@ def _plan_untracked_file(relative_path, source_entry, photos_entry, plan):
                 raise SynoPhotosError(
                     "Unresolved initial conflict at: " + relative_path
                 )
+            plan["unchanged"].append(relative_path)
         else:
             plan["copy_to_photos"].append(
                 {
@@ -59,13 +60,14 @@ def _plan_untracked_file(relative_path, source_entry, photos_entry, plan):
     return None
 
 
-def _plan_source_owned_file(relative_path, source_id, source_entry, photos_entry, plan):
+def _plan_source_owned_file(relative_path, source_entry, photos_entry, old_hash, plan):
     """Plan one file owned by a primary or secondary source."""
     if source_entry is None:
         if photos_entry:
             warn(
                 ExitCode.WARN_DELETE,
-                "Source file deleted; Photos copy will be removed: %s",
+                "[%s] Source file deleted; Photos copy will be removed: %s",
+                plan["manifest"]["album"],
                 relative_path,
             )
             plan["delete_from_photos"].append(
@@ -73,12 +75,14 @@ def _plan_source_owned_file(relative_path, source_id, source_entry, photos_entry
             )
         return None
 
+    source_id = source_entry["source_id"]
     metadata = source_entry["metadata"]
     if photos_entry is None or metadata["sha256"] != photos_entry["sha256"]:
-        if photos_entry is not None:
+        if photos_entry is not None and photos_entry["sha256"] != old_hash:
             warn(
                 ExitCode.WARN_CONFLICT_RESOLVED,
-                "Source wins over Photos modification: %s",
+                "[%s] Source wins over Photos modification: %s",
+                plan["manifest"]["album"],
                 relative_path,
             )
         plan["copy_to_photos"].append(
@@ -101,7 +105,8 @@ def _plan_upload_owned_file(relative_path, source_entry, photos_entry, old_hash,
         if photos_entry:
             warn(
                 ExitCode.WARN_DELETE,
-                "Upload deleted; Photos copy will be removed: %s",
+                "[%s] Upload deleted; Photos copy will be removed: %s",
+                plan["manifest"]["album"],
                 relative_path,
             )
             plan["delete_from_photos"].append(
@@ -109,7 +114,28 @@ def _plan_upload_owned_file(relative_path, source_entry, photos_entry, old_hash,
             )
         return None
 
-    if photos_entry is None:
+    winner = upload_metadata
+    if photos_entry and photos_entry["sha256"] == upload_metadata["sha256"]:
+        plan["unchanged"].append(relative_path)
+        if photos_entry["sha256"] != old_hash:
+            winner = photos_entry
+    elif photos_entry and photos_entry["sha256"] != old_hash:
+        winner = photos_entry
+        if upload_metadata["sha256"] != old_hash:
+            warn(
+                ExitCode.WARN_CONFLICT_RESOLVED,
+                "[%s] Photos wins over Uploads modification: %s",
+                plan["manifest"]["album"],
+                relative_path,
+            )
+        plan["copy_to_uploads"].append(
+            {
+                "relative_path": relative_path,
+                "source_id": "upload",
+                "metadata": photos_entry,
+            }
+        )
+    else:
         plan["copy_to_photos"].append(
             {
                 "relative_path": relative_path,
@@ -117,38 +143,6 @@ def _plan_upload_owned_file(relative_path, source_entry, photos_entry, old_hash,
                 "metadata": upload_metadata,
             }
         )
-        winner = upload_metadata
-    else:
-        photos_changed = photos_entry["sha256"] != old_hash
-        upload_changed = upload_metadata["sha256"] != old_hash
-
-        if photos_changed:
-            winner = photos_entry
-            if photos_entry["sha256"] != upload_metadata["sha256"]:
-                warn(
-                    ExitCode.WARN_CONFLICT_RESOLVED,
-                    "Photos wins over Uploads modification: %s",
-                    relative_path,
-                )
-                plan["copy_to_uploads"].append(
-                    {
-                        "relative_path": relative_path,
-                        "source_id": "upload",
-                        "metadata": photos_entry,
-                    }
-                )
-        elif upload_changed:
-            winner = upload_metadata
-            plan["copy_to_photos"].append(
-                {
-                    "relative_path": relative_path,
-                    "source_id": "upload",
-                    "metadata": upload_metadata,
-                }
-            )
-        else:
-            winner = upload_metadata
-            plan["unchanged"].append(relative_path)
 
     return _manifest_entry("upload", winner)
 
@@ -196,6 +190,7 @@ def build_sync_plan(manifest, source_inventories, photos_inventory):
     }
     new_manifest = dict(manifest)
     new_manifest["files"] = {}
+    plan["manifest"] = new_manifest
     current_sources = _collect_source_paths(source_inventories)
     all_paths = sorted(
         set(manifest["files"]) | set(current_sources) | set(photos_inventory)
@@ -212,27 +207,18 @@ def build_sync_plan(manifest, source_inventories, photos_inventory):
             )
         else:
             source_id = _resolve_manifest_owner(relative_path, old_entry, source_entry)
-            if source_id == "upload":
-                manifest_entry = _plan_upload_owned_file(
-                    relative_path,
-                    source_entry,
-                    photos_entry,
-                    old_entry["sha256"],
-                    plan,
-                )
-            else:
-                manifest_entry = _plan_source_owned_file(
-                    relative_path,
-                    source_id,
-                    source_entry,
-                    photos_entry,
-                    plan,
-                )
+            plan_file = (
+                _plan_upload_owned_file
+                if source_id == "upload"
+                else _plan_source_owned_file
+            )
+            manifest_entry = plan_file(
+                relative_path, source_entry, photos_entry, old_entry["sha256"], plan
+            )
 
         if manifest_entry is not None:
             new_manifest["files"][relative_path] = manifest_entry
 
-    plan["manifest"] = new_manifest
     return plan
 
 

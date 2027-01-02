@@ -4,6 +4,7 @@ import hashlib
 import logging
 import os
 import stat
+from functools import partial
 from pathlib import Path
 
 from .common import (
@@ -25,10 +26,29 @@ from .planning import (
 )
 
 
+def is_excluded_file(name):
+    """Match regular file basenames, never parent directories."""
+    folded = name.casefold()
+    return (
+        name.startswith("._")
+        or folded in {"thumbs.db", "desktop.ini"}
+        or folded.endswith((".part", ".tmp"))
+    )
+
+
+def hash_media(handle):
+    """Read the entire open file and return its SHA-256 digest."""
+    digest = hashlib.sha256()
+    for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
 class _InventoryWalker:  # pylint: disable=too-few-public-methods
     """Collect file metadata through no-follow directory descriptors."""
 
-    def __init__(self, directory, directory_flags, file_flags):
+    def __init__(self, directory, directory_flags, file_flags, metadata_only):
+        self.metadata_only = metadata_only
         self.directory = directory
         self.directory_flags = directory_flags
         self.file_flags = file_flags
@@ -82,31 +102,30 @@ class _InventoryWalker:  # pylint: disable=too-few-public-methods
                 raise SynoPhotosError(
                     "File changed during inventory: " + str(relative_path)
                 )
-            digest = hashlib.sha256()
             with os.fdopen(file_fd, "rb") as handle:
                 file_fd = None
-                while True:
-                    chunk = handle.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    digest.update(chunk)
+                digest = None if self.metadata_only else hash_media(handle)
                 final_stat = os.fstat(handle.fileno())
             if (
                 final_stat.st_size != opened_stat.st_size
                 or final_stat.st_mtime_ns != opened_stat.st_mtime_ns
+                or final_stat.st_ctime_ns != opened_stat.st_ctime_ns
                 or final_stat.st_ino != opened_stat.st_ino
                 or final_stat.st_dev != opened_stat.st_dev
             ):
                 raise SynoPhotosError(
                     "File changed while being read: " + str(relative_path)
                 )
-            self.inventory[relative_path.as_posix()] = {
+            metadata = {
                 "size": final_stat.st_size,
                 "mtime_ns": final_stat.st_mtime_ns,
-                "sha256": digest.hexdigest(),
+                "ctime_ns": final_stat.st_ctime_ns,
                 "device": final_stat.st_dev,
                 "inode": final_stat.st_ino,
             }
+            if digest is not None:
+                metadata["sha256"] = digest
+            self.inventory[relative_path.as_posix()] = metadata
         except OSError as exc:
             raise SynoPhotosError(f"Cannot read file {relative_path}: {exc}") from exc
         finally:
@@ -154,6 +173,8 @@ class _InventoryWalker:  # pylint: disable=too-few-public-methods
                 relative_path,
             )
             return
+        if is_excluded_file(name):
+            return
         self._scan_regular_file(directory_fd, entry_stat, name, relative_path)
 
     def scan(self, directory_fd, relative_directory):
@@ -163,7 +184,7 @@ class _InventoryWalker:  # pylint: disable=too-few-public-methods
 
 
 @failure_code(ExitCode.ERROR_INVENTORY)
-def inventory_directory(directory):
+def inventory_directory(directory, *, metadata_only=False):
     """Return file metadata using descriptor-relative no-follow access."""
     directory = Path(directory)
     if not directory.is_absolute():
@@ -177,7 +198,7 @@ def inventory_directory(directory):
     file_flags = (
         os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
     )
-    walker = _InventoryWalker(directory, directory_flags, file_flags)
+    walker = _InventoryWalker(directory, directory_flags, file_flags, metadata_only)
     root_fd = open_directory_nofollow(directory)
     try:
         root_stat = os.fstat(root_fd)
@@ -191,11 +212,18 @@ def inventory_directory(directory):
     return walker.inventory
 
 
-def _inventory_sources(manifest, require_nonempty=False):
+def _inventory_sources(manifest, scan=None):
     """Inventory configured sources and enforce unique path ownership."""
 
+    scan = scan or inventory_directory
     inventories = {}
     path_owners = {}
+    # A previous release may have tracked files that are now excluded.
+    tracked_sources = {
+        entry["source_id"]
+        for path, entry in manifest["files"].items()
+        if not is_excluded_file(path.rsplit("/", 1)[-1])
+    }
 
     for source_id, source_info in manifest["sources"].items():
         source_path = Path(source_info["path"])
@@ -206,9 +234,13 @@ def _inventory_sources(manifest, require_nonempty=False):
             source_path,
         )
 
-        inventory = inventory_directory(source_path)
+        inventory = scan(source_path)
 
-        if require_nonempty and source_info["kind"] != "upload" and not inventory:
+        if (
+            not inventory
+            and source_info["kind"] != "upload"
+            and source_id in tracked_sources
+        ):
             raise SynoPhotosError(
                 f"Source directory is empty: {source_id} ({source_path})"
             )
@@ -242,27 +274,32 @@ def inventory_all_sources(config):
     return _inventory_sources(manifest)
 
 
-def inventory_sync_sources(manifest):
+def inventory_sync_sources(manifest, scan=None):
     """Inventory configured sources using stable manifest IDs."""
 
-    return _inventory_sources(manifest, require_nonempty=True)
+    return _inventory_sources(manifest, scan)
 
 
 @failure_code(ExitCode.ERROR_INVENTORY)
-def inventory_sync_state(config, manifest):
+def inventory_sync_state(config, manifest, *, metadata_only=False):
     """
     Inventory all sources and the Photos target
     for an existing album.
     """
 
-    source_inventories = inventory_sync_sources(manifest)
+    scan = (
+        partial(inventory_directory, metadata_only=True)
+        if metadata_only
+        else inventory_directory
+    )
+    source_inventories = inventory_sync_sources(manifest, scan)
 
     logging.info(
         "Inventorying Photos target: %s",
         config["target"],
     )
 
-    photos_inventory = inventory_directory(config["target"])
+    photos_inventory = scan(config["target"])
 
     logging.info(
         "Photos target: %d files inventoried.",
@@ -300,7 +337,7 @@ def inventory_initial_state(config, allowed_transaction_paths=None):
     return source_inventories, photos_inventory
 
 
-def prepare_sync_all(configs):
+def prepare_sync_all(configs, scan=inventory_sync_state):
     """
     Prepare synchronization plans for all configured albums.
 
@@ -319,7 +356,7 @@ def prepare_sync_all(configs):
 
         manifest = load_validated_manifest(config)
 
-        source_inventories, photos_inventory = inventory_sync_state(config, manifest)
+        source_inventories, photos_inventory = scan(config, manifest)
 
         plan = build_sync_plan(
             manifest,

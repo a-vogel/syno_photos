@@ -229,6 +229,8 @@ sys.exit(cli.main())
                     "",
                     "",
                     "",
+                    "",
+                    "",
                 ]
             )
             + "\n"
@@ -255,6 +257,8 @@ sys.exit(cli.main())
         self.assertEqual(paths.photos_root, self.photos)
         self.assertEqual(paths.run_dir, base / "run")
         self.assertIsNone(paths.scheduler_task)
+        self.assertEqual(paths.verification, settings.Verification("adaptive", 24))
+        self.assertFalse(paths.cache_dir.exists())
         self.assertFalse(paths.log_file.exists())
         for path in (
             output.parent,
@@ -349,8 +353,8 @@ sys.exit(cli.main())
         self.invoke("syno_photos.py", "check")
 
     def test_empty_init(self):
-        """Create a real empty manifest without any copy operations."""
-        self.initial_folders()
+        """Sync an empty album and accept a first upload with no source files."""
+        source, target = self.initial_folders()
         self.invoke(
             "syno_photos.py",
             "create",
@@ -359,6 +363,15 @@ sys.exit(cli.main())
         manifest = self.paths.manifest_dir / "Sample.json"
         self.assertEqual(json.loads(manifest.read_text(encoding="utf-8"))["files"], {})
         self.invoke("syno_photos.py", "check")
+
+        self.invoke("syno_photos.py", "sync", "--dry-run")
+        self.invoke("syno_photos.py", "sync")
+        (target / "first.jpg").write_bytes(b"first")
+        self.invoke("syno_photos.py", "sync")
+        self.assertEqual((source.parent / "Uploads/first.jpg").read_bytes(), b"first")
+        files = json.loads(manifest.read_text(encoding="utf-8"))["files"]
+        self.assertEqual(files["first.jpg"]["source_id"], "upload")
+        self.invoke("syno_photos.py", "sync", "--dry-run")
 
     def test_conflict(self):
         """Retain the configuration but do not copy on preview failure."""

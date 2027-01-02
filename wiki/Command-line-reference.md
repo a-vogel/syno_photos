@@ -55,7 +55,7 @@ syno_photos.py [--config FILE] [--dry-run] [VERB [OPTIONS]]
 | [`init --album ID`](Albums.md) | Initialize one album and create its first manifest. The ID is required. |
 | [`rename [--album ID]`](Renaming-albums.md) | Rename a Photos folder within its parent. Omit the ID to select an album interactively. |
 | [`rename --recover [--album ID]`](Recovery.md#interrupted-rename) | Roll back an interrupted rename. If supplied, the ID must match the journal. |
-| [`sync`](Synchronization.md) | Synchronize all configured albums. |
+| [`sync [--full-check]`](Synchronization.md#file-verification) | Synchronize all configured albums. Add `--full-check` to read and hash every inventoried file for this run, overriding adaptive verification. |
 
 At a confirmation prompt, Enter selects the capitalized answer. `[y/N]` defaults to no. After album creation, `Initialize this album now? [Y/n]` defaults to yes. Review the copy plan first.
 

@@ -4,7 +4,7 @@ import logging
 import os
 from contextlib import contextmanager
 
-from . import config, settings
+from . import config, settings, verification_cache
 from . import rename_transaction as transaction
 from .common import SynoPhotosError
 from .exit_codes import ExitCode
@@ -64,6 +64,7 @@ def _confirmed(plan, recover, config_file):
 
 def _apply(plan, recover, guard):
     try:
+        verification_cache.invalidate_if_present(plan.identifier)
         if recover:
             transaction.rollback(plan)
         else:
@@ -88,8 +89,16 @@ def rename_album(identifier, dry_run, recover, config_file):
         logging.info("Rename: %s -> %s", plan.old, plan.new)
     logging.info("Source folders and media files will remain unchanged.")
     logging.info(
-        "Renaming may invalidate Photo Requests and sharing links, "
-        "even after rollback. Review shares in Synology Photos."
+        "Disable Photo Requests for this folder and its subfolders before %s.",
+        "rollback" if recover else "renaming",
+    )
+    logging.info(
+        "An existing Photo Request may stop working or recreate the old folder "
+        "and save uploads outside the synchronized album."
+    )
+    logging.info(
+        "Afterward, review sharing links and recreate affected Photo Requests "
+        "in Synology Photos. Verify where uploads land."
     )
     if dry_run:
         return

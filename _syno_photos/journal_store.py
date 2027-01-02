@@ -362,6 +362,25 @@ def load_sync_journal(*, allow_rename=False):
     return data
 
 
+def _operation_metadata(entry):
+    if entry is None:
+        return None
+    return {key: value for key, value in entry.items() if key != "ctime_ns"}
+
+
+def recovery_fingerprint(inventories):
+    """Preserve the journal v2 input format independently of cache fields."""
+    fields = ("size", "mtime_ns", "sha256", "device", "inode")
+    inputs = {
+        source: {
+            name: {key: entry[key] for key in fields} for name, entry in files.items()
+        }
+        for source, files in inventories.items()
+    }
+    encoded = json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 @failure_code(ExitCode.ERROR_JOURNAL)
 def build_sync_journal(prepared, operations):
     """Build a versioned journal for one prepared transaction."""
@@ -380,13 +399,7 @@ def build_sync_journal(prepared, operations):
                 "old_manifest_hash": old_hash,
                 "manifest_state": "pending",
                 "new_manifest": album["plan"]["manifest"],
-                "inventory_hash": hashlib.sha256(
-                    json.dumps(
-                        album["source_inventories"],
-                        sort_keys=True,
-                        separators=(",", ":"),
-                    ).encode("utf-8")
-                ).hexdigest(),
+                "inventory_hash": recovery_fingerprint(album["source_inventories"]),
             }
         )
 
@@ -404,8 +417,10 @@ def build_sync_journal(prepared, operations):
                     else None
                 ),
                 "destination_root": str(operation["destination_root"]),
-                "expected_source": operation["expected_source"],
-                "expected_destination": operation["expected_destination"],
+                "expected_source": _operation_metadata(operation["expected_source"]),
+                "expected_destination": _operation_metadata(
+                    operation["expected_destination"]
+                ),
                 "source_id": operation["source_id"],
                 "replace": operation["replace"],
                 "delete_quarantine_name": (

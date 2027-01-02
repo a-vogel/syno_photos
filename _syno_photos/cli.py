@@ -76,6 +76,12 @@ def build_parser():
         help="Show the synchronization plan without making changes.",
     )
 
+    sync_parser.add_argument(
+        "--full-check",
+        action="store_true",
+        help="Read and hash all media even when adaptive verification is enabled.",
+    )
+
     init_parser = sub.add_parser(
         "init", help="Initialize an album and create its first manifest."
     )
@@ -176,7 +182,7 @@ def main():
                     )
 
                 elif args.command == "sync":
-                    synchronize_all(dry_run=dry_run)
+                    synchronize_all(dry_run=dry_run, full_check=args.full_check)
 
         code = status.code
         status.log_summary()

@@ -3,10 +3,11 @@
 import logging
 import os
 import shlex
+from itertools import chain
 from pathlib import Path
 
 from . import local_quarantine as local
-from . import settings
+from . import settings, verification_cache
 from .common import (
     MANIFEST_BACKUP_SUFFIX,
     SynoPhotosError,
@@ -30,6 +31,7 @@ from .inventory import (
     inventory_all_sources,
     inventory_directory,
     inventory_initial_state,
+    is_excluded_file,
     prepare_sync_all,
 )
 from .journal_store import (
@@ -39,6 +41,7 @@ from .journal_store import (
 )
 from .manifests import (
     get_manifest_path,
+    load_validated_manifest,
     validate_manifest_candidate,
 )
 from .planning import (
@@ -57,6 +60,7 @@ from .transaction_state import (
     rollback_sync_journal,
     stage_transaction_backups,
 )
+from .verification import VerificationRun
 
 
 @failure_code(ExitCode.ERROR_CLEANUP)
@@ -187,11 +191,55 @@ def _resume_cleanup(journal, configs):
     finish_transaction(journal)
 
 
-def synchronize_all(dry_run=False):
+def _check_resume_files(journal):
+    """Never replay an older plan that would modify an excluded file."""
+    operations = (op["relative_path"] for op in journal["operations"])
+    entries = (
+        path for album in journal["albums"] for path in album["new_manifest"]["files"]
+    )
+    try:
+        excluded = any(
+            is_excluded_file(Path(path).name) for path in chain(operations, entries)
+        )
+    except (KeyError, TypeError) as exc:
+        raise SynoPhotosError(
+            "Invalid transaction file list.", ExitCode.ERROR_JOURNAL
+        ) from exc
+    if excluded:
+        raise SynoPhotosError(
+            "Pending transaction includes a file now excluded from sync. "
+            "Finish recovery with the previous version before upgrading.",
+            ExitCode.ERROR_RECOVERY,
+        )
+
+
+def _manifests_unchanged(prepared):
+    """Check the complete plan and revalidate the on-disk snapshot before skipping."""
+    unchanged = True
+    for album in prepared:
+        if album["plan"]["manifest"] != album["manifest"]:
+            unchanged = False
+        config = album["config"]
+        if load_validated_manifest(config) != album["manifest"]:
+            raise SynoPhotosError(
+                f"Manifest changed during synchronization: {get_manifest_path(config)}",
+                ExitCode.ERROR_MANIFEST,
+            )
+    return unchanged
+
+
+def synchronize_all(dry_run=False, full_check=False):
     """Validate and synchronize all configured albums as one transaction."""
     logging.info("Starting synchronization of all albums.")
     existing_journal = load_sync_journal()
     _reject_initialize_journal(existing_journal)
+    if existing_journal and not dry_run:
+        for item in existing_journal["albums"]:
+            if not isinstance(item.get("album_id"), str):
+                raise SynoPhotosError(
+                    "Missing recovery album ID.", ExitCode.ERROR_JOURNAL
+                )
+            verification_cache.invalidate_if_present(item["album_id"])
     if existing_journal and (
         existing_journal["state"] in ("prepared", "rolling_back")
         or _cleanup_pending(existing_journal)
@@ -204,8 +252,20 @@ def synchronize_all(dry_run=False):
         "state"
     ] not in ("complete", "rolled_back")
 
+    if unfinished_journal:
+        _check_resume_files(existing_journal)
+
     # Inventory and operation validation remain a read-only preflight.
-    prepared = prepare_sync_all(configs=configs)
+    verification = VerificationRun(
+        settings.current.verification, full_check or bool(existing_journal)
+    )
+    prepared = prepare_sync_all(configs=configs, scan=verification.scan)
+    logging.info(
+        "Verification completed: %d albums, %d cached, %d fully verified.",
+        len(prepared),
+        verification.hits,
+        len(prepared) - verification.hits,
+    )
     if unfinished_journal:
         if dry_run:
             raise SynoPhotosError(
@@ -224,7 +284,15 @@ def synchronize_all(dry_run=False):
         )
         return len(validated_operations)
 
-    return _run_sync_transaction(prepared, operations, validated_operations)
+    if _manifests_unchanged(prepared) and not operations:
+        logging.info("No media or manifest changes detected. Skipping transaction.")
+        logging.info("Synchronization completed: 0 operations, 0 manifests committed.")
+        count = 0
+    else:
+        verification.before_transaction(prepared)
+        count = _run_sync_transaction(prepared, operations, validated_operations)
+    verification.finish()
+    return count
 
 
 @failure_code(ExitCode.ERROR_MANIFEST)
@@ -301,6 +369,7 @@ def _prepare_initial_transaction(config, manifest, sync_operations, inventory_st
             ),
         }
     ]
+    verification_cache.invalidate_if_present(config["config_path"].stem)
     journal = build_sync_journal(prepared, sync_operations)
     journal["workflow"] = "initialize"
     journal["initialization_album_id"] = config["config_path"].stem
@@ -386,6 +455,7 @@ def _resume_interrupted_initialization(config, identifier, journal, dry_run):
             "An unfinished transaction journal belongs to another operation."
         )
 
+    verification_cache.invalidate_if_present(identifier)
     if _cleanup_pending(journal):
         _resume_cleanup(journal, [config])
         return True
@@ -393,6 +463,7 @@ def _resume_interrupted_initialization(config, identifier, journal, dry_run):
         _finish_interrupted_rollback(journal, [config])
         return True
 
+    _check_resume_files(journal)
     warn(ExitCode.WARN_RECOVERY, "Resuming interrupted initialization.")
     transaction_paths = {
         operation["relative_path"]

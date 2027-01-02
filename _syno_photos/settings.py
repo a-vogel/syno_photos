@@ -25,6 +25,14 @@ VOLUME_PATHS = ("project_root", "photos_root", "run_dir")
 
 
 @dataclass(frozen=True)
+class Verification:
+    """Verification policy for an installation."""
+
+    mode: str = "full"
+    full_check_interval_hours: int = 24
+
+
+@dataclass(frozen=True)
 class Paths:  # pylint: disable=too-many-instance-attributes
     """Installation paths and optional task settings from the same JSON file."""
 
@@ -36,6 +44,12 @@ class Paths:  # pylint: disable=too-many-instance-attributes
     run_dir: Path
     log_file: Path
     scheduler_task: Optional[str] = None
+    verification: Verification = Verification()
+
+    @property
+    def cache_dir(self):
+        """Keep disposable verification hints outside manifest storage."""
+        return self.run_dir / "syno_photos_cache"
 
     @property
     def lock_file(self):
@@ -52,7 +66,8 @@ class Paths:  # pylint: disable=too-many-instance-attributes
 current: Optional[Paths] = None  # pylint: disable=invalid-name
 
 
-def _unique_keys(pairs):
+def unique_keys(pairs):
+    """Reject duplicate keys in settings and verification records."""
     result = {}
     for key, value in pairs:
         if key in result:
@@ -73,6 +88,26 @@ def _scheduler_options(data):
     return {"scheduler_task": task}
 
 
+def _verification_options(data):
+    if "verification" not in data:
+        return Verification()
+    options = data.pop("verification")
+    if not isinstance(options, dict) or set(options) - {
+        "mode",
+        "full_check_interval_hours",
+    }:
+        raise ValueError("invalid verification settings")
+    mode = options.get("mode")
+    if mode not in ("full", "adaptive"):
+        raise ValueError("verification.mode must be full or adaptive")
+    hours = options.get("full_check_interval_hours", 24)
+    if isinstance(hours, bool) or not isinstance(hours, int) or hours <= 0:
+        raise ValueError(
+            "verification.full_check_interval_hours must be a positive integer"
+        )
+    return Verification(mode, hours)
+
+
 def parse_volume(volume):
     """Validate a DSM volume name before resolving relative settings."""
     if not isinstance(volume, str) or not re.fullmatch(r"/volume[1-9][0-9]*", volume):
@@ -87,6 +122,7 @@ def parse_paths(data):
         raise ValueError("expected a JSON object")
     data = data.copy()
     options = _scheduler_options(data)
+    options["verification"] = _verification_options(data)
     keys = {field.name for field in fields(Paths)} - options.keys()
     if keys != data.keys():
         raise ValueError(f"missing or unknown keys: {sorted(keys ^ data.keys())}")
@@ -105,7 +141,11 @@ def parse_paths(data):
         elif path.anchor != "/":
             raise ValueError(f"{key} must be absolute")
         values[key] = path
-    return Paths(**values, **options)
+    paths = Paths(**values, **options)
+    for path in values.values():
+        if paths.cache_dir == path or paths.cache_dir in path.parents:
+            raise ValueError("configured path conflicts with verification cache")
+    return paths
 
 
 def load(filename=None):
@@ -126,7 +166,12 @@ def load(filename=None):
                 or stat.S_IMODE(info.st_mode) != 0o600
             ):
                 raise ValueError("expected a root-owned regular file with mode 0600")
-            paths = parse_paths(json.load(handle, object_pairs_hook=_unique_keys))
+            paths = parse_paths(json.load(handle, object_pairs_hook=unique_keys))
+            if (
+                paths.cache_dir in path.absolute().parents
+                or path.absolute() == paths.cache_dir
+            ):
+                raise ValueError("keep settings outside the verification cache")
             if path.absolute().parent == paths.album_config_dir:
                 raise ValueError(
                     "keep settings outside the album configuration directory"

@@ -30,7 +30,7 @@ cli.warn_stale_journal_temps = lambda: None
 """
 
 
-class CliTests(unittest.TestCase):
+class CliFixture(unittest.TestCase):
     """Check process status and both output streams for each invocation."""
 
     def setUp(self):
@@ -69,6 +69,85 @@ class CliTests(unittest.TestCase):
             check=False,
             capture_output=True,
         )
+
+
+class PlanningWarningTests(CliFixture):
+    """Check the warning lines that reach DSM with stdout redirected."""
+
+    def check_warnings(self, conflict, code, messages):
+        """Use identical relative paths in two albums with different owners."""
+        script = f"""
+from _syno_photos.planning import build_sync_plan
+def sync(dry_run, full_check):
+    path = "Canada/DSC0050.jpg"
+    for album, owner in (("Summer of '69", "primary"), ("Winter 2027", "upload")):
+        old = {{"source_id": owner, "sha256": "a"}}
+        manifest = {{"album": album, "files": {{path: old}}}}
+        current = {{"size": 1, "mtime_ns": 10, "sha256": "b"}}
+        source = {{path: current}} if {conflict} else {{}}
+        photos = {{path: dict(current, sha256="c")}}
+        build_sync_plan(manifest, {{owner: source}}, photos)
+cli.synchronize_all = sync
+"""
+        result = self.invoke(script, "sync", quiet=True)
+        self.assertEqual(result.returncode, code, result.stderr)
+        self.assertEqual(result.stdout, "")
+        lines = result.stderr.splitlines()
+        self.assertEqual(len(lines), 2)
+        for line, album, message in zip(
+            lines, ("Summer of '69", "Winter 2027"), messages
+        ):
+            self.assertTrue(
+                line.endswith(f" WARN  [{album}] {message}: Canada/DSC0050.jpg"), line
+            )
+
+    def test_deletion_warnings(self):
+        """Distinguish source and upload deletions in the scheduler email."""
+        self.check_warnings(
+            False,
+            16,
+            (
+                "Source file deleted; Photos copy will be removed",
+                "Upload deleted; Photos copy will be removed",
+            ),
+        )
+
+    def test_conflict_warnings(self):
+        """Identify the album for either conflict winner."""
+        self.check_warnings(
+            True,
+            17,
+            (
+                "Source wins over Photos modification",
+                "Photos wins over Uploads modification",
+            ),
+        )
+
+
+class VerificationCliTests(CliFixture):
+    """Check integration with adaptive verification."""
+
+    def test_full_check(self):
+        """Forward the override only for sync, with either preview spelling."""
+        script = """
+def sync(dry_run, full_check):
+    print(dry_run, full_check)
+cli.synchronize_all = sync
+"""
+        for args, expected in (
+            (["sync"], "False False"),
+            (["sync", "--full-check"], "False True"),
+            (["sync", "--dry-run", "--full-check"], "True True"),
+            (["--dry-run", "sync", "--full-check"], "True True"),
+        ):
+            result = self.invoke(script, *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(expected, result.stdout)
+        self.assertEqual(self.invoke(script, "check", "--full-check").returncode, 20)
+
+
+class CliTests(CliFixture):
+    """Check Cli behavior."""
 
     def test_external_log_rotation(self):
         """Follow the replacement file without losing or duplicating records."""
@@ -235,7 +314,7 @@ scheduler.get_task = lambda name: scheduler.Task(name, 42, True)
         """Check the sync command through the scheduler shell."""
         result = self.invoke(
             """
-def sync(dry_run):
+def sync(dry_run, full_check):
     logging.info('start')
     warn(ExitCode.WARN_JOURNAL_TEMP, 'stale journal')
     raise OSError('disk error')
