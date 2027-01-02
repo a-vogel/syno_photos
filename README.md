@@ -8,6 +8,8 @@ Synchronize files between SMB project folders and physical folders in the **Shar
 
 Source files take precedence over edits in Photos. **Deleting a file from a source or the upload folder can delete its Photos copy.** Review the [synchronization rules](wiki/Synchronization.md) and keep independent backups. The script stages changes and records transaction progress for [recovery](wiki/Recovery.md).
 
+New installations use [adaptive file verification](wiki/Synchronization.md#file-verification) by default. Sync can reuse verified SHA-256 hashes for unchanged albums. By default, the first sync after 24 hours checks the album in full again. Existing configurations without a `verification` section continue to hash every file on every sync.
+
 ## Requirements
 
 **Tested on Synology DSM 7.4** (7.4.1-90080 Update 2, x86_64) with Python 3.8.15. Compatibility with earlier DSM releases is unverified. See [installation requirements](wiki/Installation.md#requirements) for details.
